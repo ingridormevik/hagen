@@ -22362,6 +22362,7 @@ globalThis.HagenQuietGarden={
 // Keep authored sources intact and copy their nearby illumination into fixed slots.
 (()=>{
  const query=new URLSearchParams(location.search);if(!H.quickGarden||query.has('projection')||query.get('light-budget')==='original')return;
+ const LIGHT_FADE=query.get('lightfade')!=='0'&&(()=>{try{return new URLSearchParams(parent.location.search).get('lightfade')!=='0';}catch{return true;}})();
  const T=THREE,R=H.lightPool={slots:6,sources:0,active:0,overflow:0,maxOmittedInfluence:0},pool=[],sources=new Map(),rank=[];
  let scene,disposed=false;
  const previous=H.updateNaturalRealm;
@@ -22370,6 +22371,11 @@ globalThis.HagenQuietGarden={
   if(scene!==g.scene){scene=g.scene;for(let i=0;i<R.slots;i++){const light=new T.PointLight('#ffffff',0,1,2);light.name='Prepared garden light slot '+i;light.userData.gardenLightSlot=true;scene.add(light);pool.push(light);}const dispose=g.dispose;g.dispose=()=>{disposed=true;sources.clear();return dispose();};}
   const discover=light=>{if(!light.isPointLight||light.userData.gardenLightSlot||sources.has(light))return;const record={light,mask:light.layers.mask,position:new T.Vector3(),influence:0};sources.set(light,record);light.layers.disable(0);light.layers.enable(31);};
   if(H.scanGardenStructure)H.scanGardenStructure(scene,'point-lights',discover);else scene.traverse(discover);
+  // 9 Dec 2026 (Ingrid: "some overhead lighting appears to switch on suddenly as I move through the garden"). Cause: a light was taken
+  // into a slot only once the camera was inside its range, and then at full intensity; entering or leaving the six slots was instant too.
+  // Now each light eases in over 1.5x -> 1x its range and fades over ~0.45 s when it enters or leaves the slots. Inside its range and
+  // once settled, every light has exactly its own intensity, colour and position as before. No extra lights or passes. ?lightfade=0 = as before.
+  if(!LIGHT_FADE){
   rank.length=0;R.maxOmittedInfluence=0;
   for(const [light,record] of sources){
    let visible=true,attached=false;for(let p=light;p;p=p.parent){if(!p.visible)visible=false;if(p===scene){attached=true;break;}}
@@ -22381,6 +22387,23 @@ globalThis.HagenQuietGarden={
   rank.sort((a,b)=>b.influence-a.influence);R.sources=sources.size;R.active=Math.min(pool.length,rank.length);R.overflow=Math.max(0,rank.length-pool.length);
   for(let i=0;i<pool.length;i++){const target=pool[i],source=rank[i];if(!source){target.intensity=0;continue;}const light=source.light;target.position.copy(source.position);target.color.copy(light.color);target.intensity=light.intensity;target.distance=light.distance;target.decay=light.decay;}
   if(rank.length>pool.length)R.maxOmittedInfluence=rank[pool.length].influence;
+  }else{
+  const dt=Math.min(.1,Math.max(0,+args[1]||.016)),ease=1-Math.exp(-dt/.45);
+  rank.length=0;R.maxOmittedInfluence=0;
+  for(const [light,record] of sources){
+   let visible=true,attached=false;for(let p=light;p;p=p.parent){if(!p.visible)visible=false;if(p===scene){attached=true;break;}}
+   if(!attached){sources.delete(light);continue;}record.selected=false;record.reach=0;if(!visible||!(record.mask&g.camera.layers.mask)||light.intensity<=0){record.shown=0;continue;}
+   light.getWorldPosition(record.position);const distance=record.position.distanceTo(g.camera.position),range=light.distance;
+   const reach=range>0?(distance<range?1:distance<range*1.5?(t=>t*t*(3-2*t))((range*1.5-distance)/(range*.5)):0):1;if(reach<=0)continue;record.reach=reach;
+   const attenuation=range>0&&distance<range?Math.pow(1-Math.pow(distance/range,4),2):1e-4;record.influence=light.intensity*reach*attenuation/Math.pow(Math.max(.5,distance),light.decay);rank.push(record);
+  }
+  rank.sort((a,b)=>b.influence-a.influence);R.sources=sources.size;R.overflow=Math.max(0,rank.length-pool.length);
+  for(let i=0;i<Math.min(pool.length,rank.length);i++)rank[i].selected=true;
+  const lit=[];for(const record of sources.values()){record.shown=(record.shown||0)+((record.selected?record.reach:0)-(record.shown||0))*ease;if(record.shown>.002)lit.push(record);}
+  lit.sort((a,b)=>(b.selected-a.selected)||(b.shown-a.shown));R.active=Math.min(pool.length,lit.length);
+  for(let i=0;i<pool.length;i++){const target=pool[i],source=lit[i];if(!source){target.intensity=0;continue;}const light=source.light;target.position.copy(source.position);target.color.copy(light.color);target.intensity=light.intensity*source.shown;target.distance=light.distance;target.decay=light.decay;}
+  if(rank.length>pool.length)R.maxOmittedInfluence=rank[pool.length].influence;
+  }
  };
 })();
 
