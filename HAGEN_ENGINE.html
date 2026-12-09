@@ -2881,7 +2881,13 @@ function* buildGardenSection(parent,index){
  }
  const fgeo=new T.BufferGeometry();fgeo.setAttribute('position',new T.Float32BufferAttribute(fernVertices,3));fgeo.setAttribute('color',new T.Float32BufferAttribute(fernColors,3));fgeo.computeVertexNormals();groups['01_EARTH'].add(new T.Mesh(fgeo,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.9})));
  yield;
- const pools=[];for(const z of [-22,-43,-60]){const x=gardenPath(z)+1.5,y=gardenHeight(x,z)+.06;const water=new T.Mesh(new T.CircleGeometry(1,64),new T.MeshStandardMaterial({color:'#526966',transparent:true,opacity:.65,metalness:.8,roughness:.17,side:T.DoubleSide}));water.rotation.x=-Math.PI/2;water.scale.set(3.3,2.2,1);water.position.set(x,y,z);groups['05_WATER_MIRROR'].add(water);pools.push({x,y,z});}
+ // 9 Dec 2026 (Ingrid, on Mélusine standing in the third pool: "dont have it on the myceliym like that" -> "Move pool beside her"). The third pool now lies
+ // beside her (5.5-7.5 m further along the path, on the free spot farthest from the ecology nodes); the ground under her is left to the existing moss.
+ // Her mirror reflection is no longer created (it would hang over moss). The silver egg, water lines and sound follow the pool. ?poolbeside=0 = as before.
+ const poolBeside=(()=>{try{return new URLSearchParams(location.search+'&'+parent.location.search.slice(1)).get('poolbeside')!=='0';}catch{return new URLSearchParams(location.search).get('poolbeside')!=='0';}})();
+ const poolSpot=z0=>{if(!poolBeside||z0!==-60)return [gardenPath(z0)+1.5,z0];const soil=world.ecology,nodes=(soil?.nodes||[]).map(n=>{const z=[-9,-32,-54,-76][n.group]-(n.y-.775)*65;return [gardenPath(z)+(n.x-[.27,.74,.51,.05][n.group])*23+[-1.5,1.7,.3,-3][n.group],z];});
+  let best=null;for(const z of [-65.5,-66.5,-67.5])for(const dx of [0,1.5,2.5]){const x=gardenPath(z)+dx,d=nodes.length?Math.min(...nodes.map(([nx,nz])=>Math.hypot((x-nx)/3.3,(z-nz)/2.2))):9;if(!best||d>best[2])best=[x,z,d];}return [best[0],best[1]];};
+ const pools=[];for(const z0 of [-22,-43,-60]){const [x,z]=poolSpot(z0),y=gardenHeight(x,z)+.06;const water=new T.Mesh(new T.CircleGeometry(1,64),new T.MeshStandardMaterial({color:'#526966',transparent:true,opacity:.65,metalness:.8,roughness:.17,side:T.DoubleSide}));water.rotation.x=-Math.PI/2;water.scale.set(3.3,2.2,1);water.position.set(x,y,z);groups['05_WATER_MIRROR'].add(water);pools.push({x,y,z});}
  yield;
  // Mavka has no walkable 3D body/threshold here yet (a deliberately deferred
  // follow-up), but her nodes now exist in the shared soil graph and must
@@ -2910,7 +2916,7 @@ g.neuronSprites=Array.from({length:soil.nodes.length},()=>{const sprite=new T.Sp
   const lg=new T.BufferGeometry();lg.setAttribute('position',new T.Float32BufferAttribute(lines,3));body.add(new T.LineSegments(lg,new T.LineBasicMaterial({color,transparent:true,opacity:.2,blending:T.AdditiveBlending,depthWrite:false})));
     for(let i=0;i<1400;i++){const t=random(),a=random()*Math.PI*2,r=i%3===0?.04+Math.pow(Math.sin(t*Math.PI),.8)*.22:.04+t*1.18,yy=i%3===0?.12+t*2.7:2.66-Math.sin(t*Math.PI*.58)*.75;dust.push(Math.cos(a)*r,yy,Math.sin(a)*r);}const dg=new T.BufferGeometry();dg.setAttribute('position',new T.Float32BufferAttribute(dust,3));body.add(new T.Points(dg,new T.PointsMaterial({color,size:.024,map:g.softSporeTexture,alphaTest:.02,transparent:true,opacity:.46,blending:T.AdditiveBlending,depthWrite:false})));
   groups[['09_HULDRA','10_LEDANG','11_MELUSINE'][group]].add(body);const light=new T.PointLight(color,3.4,8,1.6);light.position.set(x,y+1.3,z);const base=group===2?.83:1;body.scale.setScalar(base);g.figures.push({body,light,material,base});
-  if(group===2){const reflected=body.clone();reflected.position.y=2*pools[2].y-body.position.y;reflected.scale.set(base,-base*.88,base);groups['05_WATER_MIRROR'].add(reflected);g.reflection=reflected;}
+  if(group===2&&!poolBeside){const reflected=body.clone();reflected.position.y=2*pools[2].y-body.position.y;reflected.scale.set(base,-base*.88,base);groups['05_WATER_MIRROR'].add(reflected);g.reflection=reflected;}
   for(let k=0;k<7;k++){const r=.17+random()*.43,a=random()*6.283,cx=x+Math.cos(a)*(1+random()*2),cz=z+Math.sin(a)*(1+random()*2);const fungal=new T.Mesh(new T.SphereGeometry(r,16,12),membrane(color,group*7+k));fungal.scale.y=.6;fungal.position.set(cx,gardenHeight(cx,cz)+r*.5,cz);groups['08_MEMBRANES'].add(fungal);}
  }
  yield;
@@ -17846,6 +17852,34 @@ H.PlantMeshoptDecoder=MeshoptDecoder;
    const cm=new T.InstancedMesh(mossGeo,mossMat,Math.max(1,cush.length));cm.name='V47RC2 moss cushions';cm.receiveShadow=true;cm.castShadow=false;
    cush.forEach(([x,z,s],i)=>{pose.position.set(x,gardenWorldHeight(x,z+chunk.offset)-.01,z);pose.rotation.set(0,random()*6.283,0);pose.scale.set(s*(.8+random()*.5),s*(.7+random()*.6),s*(.8+random()*.5));pose.updateMatrix();cm.setMatrixAt(i,pose.matrix);});
    if(!cush.length)cm.count=0;cm.computeBoundingSphere();root.add(cm);q.mossCushions=(q.mossCushions||0)+cush.length;}
+  // 9 Dec 2026 (Ingrid: "Add winter-appropriate vegetation into the bare and empty spots ... beautiful, rich moss ... ADDITION, not replacement").
+  // In winter (scaled by the season's winter weight) more scanned moss and moss cushions grow where the floor is bare: around tree bases and roots,
+  // beside stones, along the streams and in damp hollows. Nothing existing moves or changes: only free spots (no fern, rock, root opening, pool,
+  // path or stream bed). The SAME geometry and material objects as this section's moss are reused (no new shader programs). ?wintergrowth=0 = off.
+  {const wq=(()=>{try{return new URLSearchParams(location.search+'&'+parent.location.search.slice(1)).get('wintergrowth');}catch{return new URLSearchParams(location.search).get('wintergrowth');}})();
+   const WW=wq==='0'?0:wq==='1'?1:Math.max(0,Math.min(1,(typeof seasonTargetWeights==='function'?seasonTargetWeights()[3]:0)||0));
+   const mossMeshes=root.children.filter(o=>o.isInstancedMesh&&/^Near-field moss_01 /.test(o.name));
+   if(WW>.05&&mossMeshes.length){
+    const water=H.hydrology,taken=footprints.map(f=>[f.x,f.z,f.size*.55]),free=(x,z)=>z<3&&z>-79&&mossClear(x,z)&&!taken.some(([fx,fz,r])=>Math.hypot(x-fx,z-fz)<r);
+    const centres=[];
+    for(const t of (chunk.trees||[]))if(random()<.6)centres.push([t.x,t.z,(t.r||.3)+.15,1.2]);
+    for(const r of footprints.filter(f=>f.size<1))centres.push([r.x,r.z,.3,.9]);
+    if(water)for(let i=0;i<16;i++){const z=2-random()*80,az=z+chunk.offset,side=random()<.5?-1:1;centres.push([water.river(az,side)+side*(water.width(az)+.4+random()*.9),z,0,1.1]);}
+    for(let i=0;i<18;i++){const z=2-random()*80;centres.push([path(z)+(i%2?1:-1)*(1.6+Math.pow(random(),1.4)*9.5),z,0,1.5]);}
+    const spots=[];
+    for(const [cx,cz,r0,spread] of centres){const k=Math.round((6+random()*10)*WW);for(let j=0;j<k;j++){const a=random()*6.283,d=r0+Math.pow(random(),.8)*spread,x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d;if(free(x,z)){spots.push([x,z]);taken.push([x,z,.17]);}}}
+    const moss=spots.filter((_,i)=>i%4!==3),cushions=spots.filter((_,i)=>i%4===3);
+    mossMeshes.forEach((src,v)=>{const list=moss.filter((_,i)=>i%mossMeshes.length===v);if(!list.length)return;
+     const mesh=new T.InstancedMesh(src.geometry,src.material,list.length);mesh.name='Winter moss '+v;mesh.receiveShadow=true;mesh.castShadow=false;
+     list.forEach(([x,z],i)=>{const s=.2+random()*.38;pose.position.set(x,gardenWorldHeight(x,z+chunk.offset)+.012,z);pose.rotation.set((random()-.5)*.08,random()*Math.PI*2,(random()-.5)*.08);pose.scale.setScalar(s);pose.updateMatrix();mesh.setMatrixAt(i,pose.matrix);
+      color.setHSL(.2+random()*.09,.34+random()*.16,.5+random()*.22);mesh.setColorAt(i,color);});
+     mesh.computeBoundingSphere();root.add(mesh);});
+    if(cushions.length){const cw=new T.InstancedMesh(mossGeo,mossMat,cushions.length);cw.name='Winter moss cushions';cw.receiveShadow=true;cw.castShadow=false;
+     cushions.forEach(([x,z],i)=>{const s=.24+random()*.46;pose.position.set(x,gardenWorldHeight(x,z+chunk.offset)-.01,z);pose.rotation.set(0,random()*6.283,0);pose.scale.set(s*(.8+random()*.5),s*(.7+random()*.6),s*(.8+random()*.5));pose.updateMatrix();cw.setMatrixAt(i,pose.matrix);});
+     cw.computeBoundingSphere();root.add(cw);}
+    q.winterMoss=(q.winterMoss||0)+moss.length;q.winterCushions=(q.winterCushions||0)+cushions.length;q.winterWeight=WW;
+    if(g.quickShadersReady)yield;
+   }}
   const contacts=new T.InstancedMesh(new T.PlaneGeometry(1,1),contactMaterial,footprints.length);contacts.name='Soft ground contact';for(let i=0;i<footprints.length;i++){const f=footprints[i];pose.position.set(f.x,f.y+.006,f.z);pose.rotation.set(-Math.PI/2,0,0);pose.scale.setScalar(f.size);pose.updateMatrix();contacts.setMatrixAt(i,pose.matrix);}contacts.computeBoundingSphere();root.add(contacts);
   // Replace only the flat environmental stand-ins once their scans succeeded.
   if(parts.fern_02?.length)for(const o of chunk.groups['01_EARTH'].children)if(o.isMesh&&!o.material?.map&&o.geometry.attributes.color)o.visible=false;
@@ -27094,6 +27128,7 @@ if(S.forceInto)S.trigger('walk-in');
  // ?attention=0 switches the module off (for finding the cause of a problem on a real machine).
  try{if(/[?&]attention=0/.test(location.search+'&'+parent.location.search))return;}catch{if(/[?&]attention=0/.test(location.search))return;}
  const T=THREE,clamp01=v=>Math.max(0,Math.min(1,v)),ss=(a,b,x)=>{const t=clamp01((x-a)/(b-a));return t*t*(3-2*t);};
+ const GLOW_PACE=(()=>{try{return new URLSearchParams(location.search+'&'+parent.location.search.slice(1)).get('glowpace')!=='0';}catch{return new URLSearchParams(location.search).get('glowpace')!=='0';}})();
  const C={calmRelease:(()=>{try{return /[?&]run=calm/.test(location.search+'&'+parent.location.search);}catch{return /[?&]run=calm/.test(location.search);}})(),reach:15,near:4,slowFrom:9,slowTo:3.2,walk:1.1,runFrom:1.5,minPace:.3,releaseAfter:2,stayToVisit:3,glow:1,motes:28,cameraDip:.025,
   guideFrom:6,guideTo:45,guideSpacing:2.6,guideLights:16,guide:1,rootGuideAlign:.77,rootRest:20};
  const SLOW=new Set(['root','egg']);
@@ -27193,7 +27228,11 @@ if(S.forceInto)S.trigger('walk-in');
   if(has&&glowC.key!==lastKey){if(A.glow<.05){lastKey=glowC.key;A.target={...glowC};}}
   else if(has)A.target={...glowC};
   const want=has&&glowC.key===lastKey?glowC.score:0;
-  A.glow+=(want-A.glow)*(1-Math.exp(-step*(want>A.glow?.9:1.6)));
+  // 9 Dec 2026 (Ingrid: when running, the figures' light "delays a bit ... not the sound reactivity but the graphic reactivity"): at running
+  // pace the glow rises up to 3x faster and hands over to the next place up to 2.5x faster; at walking pace (<=1.6 m/s) exactly as before. ?glowpace=0 = as before.
+  const mv=Math.hypot(p.x-(A.lx??p.x),p.z-(A.lz??p.z))/Math.max(step,.001);A.lx=p.x;A.lz=p.z;A.pv=(A.pv??0)+((mv<40?mv:0)-(A.pv??0))*(1-Math.exp(-step*4));
+  const run=GLOW_PACE?clamp01((A.pv-1.6)/2.4):0;
+  A.glow+=(want-A.glow)*(1-Math.exp(-step*(want>A.glow?.9+1.8*run:1.6+2.4*run)));
   U.glow.value=A.glow*C.glow;motes.visible=A.glow>.01;
   if(A.target&&lastKey){const tg=A.target;motes.position.set(tg.x,tg.kind==='water'?tg.y:height(tg.x,tg.z,tg.y||0),tg.z-g.origin);U.radius.value=tg.kind==='figure'?2.2:tg.kind==='water'?3:1.8;U.height.value=tg.kind==='figure'?1.8:1.1;}
   // ---- The guiding row towards the nearest unvisited root or easter egg ----
@@ -28169,7 +28208,9 @@ if(S.forceInto)S.trigger('walk-in');
 (()=>{
  try{if(/[?&]weathersound=0/.test(location.search+'&'+parent.location.search))return;}catch{}
  const clamp01=v=>Math.max(0,Math.min(1,v));
- const W=H.v46WeatherSound={rain:0,wind:0,drops:0,ready:false,config:{rain:.55,wind:.3,drops:.35}};
+ /* 9 Dec release (Ingrid: 'The rain is too dominant ... It masks the existing root sounds'): rain bed .55 -> .35, drops .35 -> .25; near an audible root (the nearest of H.rootVoices, 18 m -> 4 m, smooth) the rain eases to half, below ground through the soil to 60 %; ?rainmix=before = the earlier mix for comparison */
+ const RAIN_BEFORE=(()=>{try{return /[?&]rainmix=before/.test(location.search+'&'+parent.location.search);}catch{return /[?&]rainmix=before/.test(location.search);}})();
+ const W=H.v46WeatherSound={rain:0,wind:0,drops:0,ready:false,config:RAIN_BEFORE?{rain:.55,wind:.3,drops:.35,nearRoot:1,below:1}:{rain:.35,wind:.3,drops:.25,nearRoot:.5,below:.6}};
  let ctx,master,rainG,rainF,rainHi,windG,windF,dropBus,muffle,nb,next=0;
  function build(){
   const C=window.AudioContext||window.webkitAudioContext;
@@ -28209,11 +28250,13 @@ if(S.forceInto)S.trigger('walk-in');
    const wind=clamp01((raw?.speed||0)/14),gust=clamp01((raw?.gust||0)/22);
    W.rain=rain;W.wind=wind;const t=ctx.currentTime,C=W.config;
    master.gain.setTargetAtTime(1,t,1.2);
-   rainG.gain.setTargetAtTime(C.rain*rain,t,1.5);W.hiG.gain.setTargetAtTime(.2+.5*clamp01(rate/4),t,2);
+   const rd=H.rootVoices?.nearest??Infinity,rootNear=below?0:1-clamp01((rd-4)/14);W.rootDuck=1-(1-C.nearRoot)*rootNear*rootNear*(3-2*rootNear);const duck=W.rootDuck*(below?C.below:1);
+   const light=RAIN_BEFORE?1:.84+.16*clamp01((rate-.5)/3.5);W.lightTrim=light;   /* 9 Dec (Ingrid: light rain another 1-2 dB down, heavy rain still powerful): about -1.5 dB up to 0.5 mm/h, fading to none at 4 mm/h and above */
+   rainG.gain.setTargetAtTime(C.rain*rain*duck*light,t,1.5);W.hiG.gain.setTargetAtTime(.2+.5*clamp01(rate/4),t,2);
    const sway=.65+.35*Math.sin(performance.now()/1000*(.15+gust*.4))*gust;
    windG.gain.setTargetAtTime(C.wind*wind*sway,t,.8);windF.frequency.setTargetAtTime(260+520*wind*sway,t,.8);
    muffle.frequency.setTargetAtTime(below?420:16000,t,.6);
-   dropBus.gain.setTargetAtTime(C.drops*(rain>0?Math.min(1,.25+rain*1.5):(w.wet||0)>.2?.4:0),t,1);
+   dropBus.gain.setTargetAtTime(duck*C.drops*(rain>0?Math.min(1,.25+rain*1.5):(w.wet||0)>.2?.4:0),t,1);
    const now=performance.now()/1000;W.drops=rain>0||(w.wet||0)>.2?1:0;
    if(W.drops&&now>next){drop(.6);next=now+(rain>0?.08+Math.random()*(.9-rain*.7):1.5+Math.random()*4);}
   }catch(e){W.error=String(e);}
@@ -29192,7 +29235,7 @@ ${colour}totalEmissiveRadiance=v47c*v47e+${v3(C?C[0]:t.tint)}*v47b*${t.body.toFi
    ensure(c);const t=c.currentTime,phase=H.journey?.phase;
    const on=!!(A?.enabled&&['surface','descending','roots','ascending'].includes(phase)&&!H.v46Intro?.active&&!H.threshold?.running&&!H.v47Shell?.open&&!H.gardenPause?.paused);
    const duck=Math.max(0,1-.55*(H.poetryReader?.open?1:0)-.6*(H.sensory?.music&&!H.sensory.music.media?.paused?1:0));
-   const W=on&&buf?wanted(g):{below:false,list:[]};R.place=on?(W.below?'below':'surface'):'';
+   const W=on&&buf?wanted(g):{below:false,list:[]};R.place=on?(W.below?'below':'surface'):'';R.nearest=W.list.length?Math.min(...W.list.map(s=>s.d)):Infinity;   /* 9 Dec: read by the rain mix (the rain eases where these roots are heard) */
    out.gain.setTargetAtTime(on?(W.below?C.levelBelow:C.levelSurface)*duck:0,t,on?C.fade/2:.5);
    if(!on||!buf){R.sources=0;return;}
    while(pool.length<4)pool.push(slot());
@@ -29295,10 +29338,18 @@ totalEmissiveRadiance=v47c*v47e+vec3(1.,.54,.17)*v47b*.5;}
     mesh.count=used;mesh.computeBoundingSphere();group.add(mesh);if(name==='pine_roots')G.roots+=used;else G.trunks+=used;}}
  }
  // ---- ponds ----
- const PU={time:{value:0},rain:{value:0},fogColor:{value:new T.Color()},fogDensity:{value:.04},sky:{value:new T.Color('#24323a')},moon:{value:new T.Vector3(-.36,.3,-.88).normalize()}};
+ // 9 Dec 2026 (Ingrid: "dark graphical patches with isolated ripple circles rather than convincing natural water"; "Reuse our strongest
+ // existing water implementations"). The ponds were near-black (deep .008/.016/.018 at 94 % opacity, sky = fog colour only) inside a
+ // 1.45x near-black wet ring at 55 %, and the rain-ring cells were offset from their own centres (rings appeared in isolated spots).
+ // Now, with the 5 Dec natural-water values (rougher, about 62 % brightness, faint neutral sky, half the ripple bend): shallow, partly
+ // see-through water that deepens toward the middle, an organic shoreline, treeline-and-sky reflection by angle, fine rain rings spread
+ // over the whole surface by rain strength, and a water extent that grows with recent rain and shrinks in dry spells. Same mesh, same
+ // single material per kind (no new objects). ?pond=v46 = the previous ponds.
+ const POND_V46=(()=>{try{return new URLSearchParams(location.search+'&'+parent.location.search.slice(1)).get('pond')==='v46';}catch{return new URLSearchParams(location.search).get('pond')==='v46';}})();
+ const PU={time:{value:0},rain:{value:0},fill:{value:.86},fogColor:{value:new T.Color()},fogDensity:{value:.04},sky:{value:new T.Color('#24323a')},moon:{value:new T.Vector3(-.36,.3,-.88).normalize()}};
  const waterMat=new T.ShaderMaterial({uniforms:PU,transparent:true,depthWrite:false,
   vertexShader:'varying vec2 vUv;varying vec3 vW;varying float vD;void main(){vUv=uv;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vec4 mv=viewMatrix*w;vD=-mv.z;gl_Position=projectionMatrix*mv;}',
-  fragmentShader:`uniform float time,rain,fogDensity;uniform vec3 fogColor,sky,moon;varying vec2 vUv;varying vec3 vW;varying float vD;
+  fragmentShader:POND_V46?`uniform float time,rain,fogDensity;uniform vec3 fogColor,sky,moon;varying vec2 vUv;varying vec3 vW;varying float vD;
   float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
   float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
   void main(){vec2 c=(vUv-.5)*2.;float r=length(c);if(r>1.)discard;
@@ -29313,11 +29364,32 @@ totalEmissiveRadiance=v47c*v47e+vec3(1.,.54,.17)*v47b*.5;}
    float edge=smoothstep(1.,.72,r);                 // soft shore into the wet soil
    col=mix(vec3(.03,.028,.022),col,smoothstep(.95,.7,r));
    float f=1.-exp(-fogDensity*fogDensity*vD*vD);col=mix(col,fogColor,clamp(f,0.,1.));
-   gl_FragColor=vec4(col,edge*.94);}`});
+   gl_FragColor=vec4(col,edge*.94);}`:`uniform float time,rain,fogDensity,fill;uniform vec3 fogColor,sky,moon;varying vec2 vUv;varying vec3 vW;varying float vD;
+  float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+  float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
+  void main(){vec2 c=(vUv-.5)*2.;
+   float shore=(n(vW.xz*1.1)-.5)*.34+(n(vW.xz*3.7+5.1)-.5)*.12;            // organic outline, not an ellipse
+   float r=length(c)/max(.45,fill)+shore;if(r>1.)discard;
+   vec2 q=vW.xz*2.2;float e=.05;float r0=n(q+time*.18),rx=n(q+vec2(e,0.)+time*.18),rz=n(q+vec2(0.,e)+time*.18);vec2 bend=vec2(r0-rx,r0-rz)*.3;
+   // rain rings: every cell has its own drop, centred in that cell, spread evenly by rain strength
+   float rings=0.;if(rain>0.){for(int k=0;k<4;k++){vec2 p=vW.xz*5.+float(k)*7.31,cell=floor(p);float ph=fract(time*1.1+h(cell)*7.);vec2 ctr=cell+.5+(vec2(h(cell+1.),h(cell+2.))-.5)*.7,dv=p-ctr;float d=length(dv);
+     float ring=smoothstep(.07,.0,abs(d-ph*.5))*(1.-ph)*(1.-ph)*step(h(cell+3.),rain*.85);rings+=ring;bend+=dv/max(d,.001)*ring*.08;}}
+   vec3 N=normalize(vec3(bend.x,1.,bend.y));
+   vec3 V=normalize(cameraPosition-vW);float fres=.02+.98*pow(1.-max(dot(N,V),0.),5.);
+   vec3 R=reflect(-V,N);
+   float tree=smoothstep(.06,.4,R.y+(n(vec2(atan(R.z,R.x)*7.,1.3))-.5)*.16);      // dark treeline low, sky above
+   vec3 refl=mix(vec3(.011,.014,.012),sky*(.72+.3*n(R.xz*3.)),tree)+vec3(.75,.8,.85)*pow(max(dot(R,moon),0.),220.)*1.1;
+   float depth=smoothstep(1.,.12,r);
+   vec3 body=mix(vec3(.034,.031,.023),vec3(.013,.019,.018),depth);                // peat-brown shallows to dark water
+   vec3 col=mix(body,refl,fres*.62)+vec3(.45,.5,.55)*rings*.16;
+   float f=1.-exp(-fogDensity*fogDensity*vD*vD);col=mix(col,fogColor,clamp(f,0.,1.));
+   float a=clamp(mix(.32,.8,depth)+fres*.45,0.,.9)*smoothstep(1.,.8,r);           // shallow edges let the soil through
+   gl_FragColor=vec4(col,a);}`});
  waterMat.dispose=()=>{};
  const wetMat=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{},
-  vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader:'varying vec2 vUv;void main(){float r=length((vUv-.5)*2.);float a=smoothstep(1.,.55,r)*.55;gl_FragColor=vec4(.018,.016,.012,a);}'});
+  vertexShader:POND_V46?'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}':'varying vec2 vUv;varying vec2 vWx;void main(){vUv=uv;vWx=(modelMatrix*vec4(position,1.)).xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:POND_V46?'varying vec2 vUv;void main(){float r=length((vUv-.5)*2.);float a=smoothstep(1.,.55,r)*.55;gl_FragColor=vec4(.018,.016,.012,a);}'
+   :'varying vec2 vUv;varying vec2 vWx;float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}void main(){float r=length((vUv-.5)*2.)+(n(vWx*.9+2.3)-.5)*.3+(n(vWx*3.1)-.5)*.1;float a=smoothstep(1.,.5,r)*.36*(.8+.4*n(vWx*1.7));gl_FragColor=vec4(.02,.018,.013,a);}'});
  wetMat.dispose=()=>{};
  const pondsDone=new WeakSet();
  function ponds(chunk){
@@ -29333,6 +29405,7 @@ totalEmissiveRadiance=v47c*v47e+vec3(1.,.54,.17)*v47b*.5;}
    load();PU.time.value+=Math.min(.1,dt||.016);
    if(g.scene.fog){PU.fogColor.value.copy(g.scene.fog.color);PU.fogDensity.value=g.scene.fog.density||.04;PU.sky.value.copy(g.scene.fog.color).multiplyScalar(1.6).add(new T.Color('#0b1418'));}
    const raw=H.weather?.raw;PU.rain.value=raw&&!raw.v45Year?Math.min(1,(raw.rainRate||0)*.8):0;
+   if(!POND_V46){const wetNow=raw&&!raw.v45Year?Math.min(1,(raw.recentRain||0)/5+(raw.rainRate||0)*.25):0,fillTo=.7+.3*wetNow;PU.fill.value+=(fillTo-PU.fill.value)*(1-Math.exp(-Math.min(.1,dt||.016)/25));}else PU.fill.value=1;
    // one chunk per frame at most, once its own planting is done
    for(const chunk of g.chunks.values()){ponds(chunk);if(!built.has(chunk)&&(!chunk.gardenGPU||['ready','failed'].includes(chunk.gardenGPU.phase))){build(g,chunk);break;}}
   }catch(e){G.error=String(e);}
