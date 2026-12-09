@@ -10582,7 +10582,7 @@ function executeEmbodiedCommand(command){
   // 26 Nov (Ingrid: the help "should give me sufficient enough help that I know about the cinematic mode, that I know
   // about all these modes ... an opportunity to press these buttons when I'm on the controller"): the guide names every
   // mode and how the controller reaches them. The finer walking words moved to "more help". The shell stays unnamed.
-  embodiedShowHelp(command==='help'?'“Walk” · “run” · “stop” · “turn left / right” · “turn around”\n“Look left / right / behind” changes only your view.\n“Fly” · “land”: the garden from above.\n“Cinematic” (or C): the garden films itself.\n“Algorithm” · “glitch”: look beneath the living garden.\n“Enter roots” beside a root · “return” to come up.\n“Read the poems” · “next page” · “close reading”\nStuck? “Back to the path” (or the Home key).\n'+where+'\nController: Start opens the circle, where every mode is. Left stick walks, right stick looks, the trigger runs, A chooses, B goes back.\n“More help” · “hide help”':where+'\n“Faster” · “slower” · “pause” · “resume” · “straight”\n“Choose left / right” where paths meet.\n“Stay with the pattern” · “break the pattern”\n“Reduce motion” · “full motion”\n“Show text” · “hide text” · “read the poems”\nSpeak freely to nourish a plant.\n“Next page / previous page” scrolls this guide.\n“Hide help” returns to the text.');return true;
+  embodiedShowHelp(command==='help'?'“Walk” · “run” · “stop” · “turn left / right” · “turn around”\n“Look left / right / behind” changes only your view.\n“Fly” · “land”: the garden from above.\n“Cinematic” (or C): the garden films itself.\n“Algorithm” · “glitch”: look beneath the living garden.\n“Enter roots” beside a root · “return” to come up.\n“Read the poems” · “next page” · “close reading”\nStuck? “Back to the path” (or the Home key).\n'+where+'\nController: Start opens the circle, where every mode is. Left stick walks, right stick looks, the trigger runs, A Algorithm, X Glitch, B cinematic mode or back, Y touches (at a root: goes down); in menus A chooses, B goes back.\n“More help” · “hide help”':where+'\n“Faster” · “slower” · “pause” · “resume” · “straight”\n“Choose left / right” where paths meet.\n“Stay with the pattern” · “break the pattern”\n“Reduce motion” · “full motion”\n“Show text” · “hide text” · “read the poems”\nSpeak freely to nourish a plant.\n“Next page / previous page” scrolls this guide.\n“Hide help” returns to the text.');return true;
  }else if(command==='hideHelp'){embodiedCloseHelp();b.caption.dataset.shown='false';b.captionUntil=0;}
  else return false;
  if(replies[command])embodiedSay(replies[command]);return true;
@@ -30708,7 +30708,8 @@ H.textStage={log:[],
  const LIMITS={deadMove:[.05,.45],deadLook:[.05,.45],look:[.3,3.2],curve:[1,2.6],run:[1.5,4]};
  // The W3C "standard" layout, which Chrome, Edge and Firefox give Xbox and PlayStation pads on most systems.
  const STANDARD=Object.freeze({moveX:{kind:'axis',index:0,sign:1},moveY:{kind:'axis',index:1,sign:1},lookX:{kind:'axis',index:2,sign:1},lookY:{kind:'axis',index:3,sign:1},
-  run:{kind:'button',index:7},interact:{kind:'button',index:0},back:{kind:'button',index:1},menu:{kind:'button',index:9},settings:{kind:'button',index:8}});
+  run:{kind:'button',index:7},interact:{kind:'button',index:0},back:{kind:'button',index:1},menu:{kind:'button',index:9},settings:{kind:'button',index:8},
+  glitch:{kind:'button',index:2},touch:{kind:'button',index:3}});   // 9 Dec: X/Square = Glitch, Y/Triangle = touch (A's former garden role)
  const DPAD={up:12,down:13,left:14,right:15};
  const config={rootReach:4.4,       // the garden's own distance for "Descend" to go straight down (executeEmbodiedCommand 'enterRoots')
   clickMs:700,                       // the garden's touch memory takes a press under 700 ms as a click
@@ -30773,7 +30774,7 @@ H.textStage={log:[],
   return pad||list[0]||null;
  }
  function readButtons(pad,map){
-  const b={interact:value(map.interact,pad)>.5,back:value(map.back,pad)>.5,menu:value(map.menu,pad)>.5,settings:value(map.settings,pad)>.5};
+  const b={interact:value(map.interact,pad)>.5,back:value(map.back,pad)>.5,menu:value(map.menu,pad)>.5,settings:value(map.settings,pad)>.5,glitch:value(map.glitch,pad)>.5,touch:value(map.touch,pad)>.5};
   if(pad.mapping==='standard')for(const [k,i] of Object.entries(DPAD)){const x=pad.buttons?.[i];b[k]=!!(x&&(x.pressed||+x.value>.5));}
   return b;
  }
@@ -30945,6 +30946,20 @@ H.textStage={log:[],
   nav.dir=dir;
   if(look.m>0)box.scrollBy?.(0,look.y*900*dt);
  }
+ // ---- 9 Dec: A / Cross = Algorithm, X / Square = Glitch, B / Circle = Cinematic mode (on the garden) ----
+ function view(side){
+  G.stats.views=(G.stats.views||0)+1;if(press)cancelPress();
+  const r=H.garden?.archive?.realms;
+  if(r?.phase&&r.phase!=='garden'&&r.phase!=='active')return G.lastView='busy';   // on the way in or out: the press does nothing
+  if(r?.phase==='active'&&r.side===side){escapeKey();return G.lastView='garden';}  // the same button again: back to the garden
+  try{H.runManualCommand?.(side);}catch(e){fail(e);}return G.lastView=side;
+ }
+ function circle(){
+  const g=H.garden,j=H.journey,realms=g?.archive?.realms;
+  if(press||H.silverEgg?.open||(realms?.phase&&realms.phase!=='garden')||(g?.encounter?.phase&&g.encounter.phase!=='garden')||['roots','descending','ascending'].includes(j?.phase))return back();
+  G.stats.cinema=(G.stats.cinema||0)+1;
+  try{H.runManualCommand?.('cinematic');}catch(e){fail(e);}return G.lastBack='cinematic';
+ }
  function toggleHub(){
   const h=H.v46Hub;if(!h)return;
   if(h.isOpen)h.close();else if(!H.entryCovered&&!H.v46Intro?.active&&!H.v47Shell?.open&&!document.querySelector('dialog[open]'))h.open();
@@ -30990,10 +31005,16 @@ H.textStage={log:[],
   }else if(G.mode==='garden'){
    if(down('menu'))toggleHub();
    if(down('settings'))openSettings();
-   if(down('back'))back();
+   // 9 Dec 2026 (Ingrid: A/Cross Algorithm, X/Square Glitch, B/Circle Cinematic mode; "DONT remove any of the controllers! this is just an
+   // addition"): on the garden A and X open (or, pressed again, leave) Algorithm and Glitch, B turns Cinematic mode on and off, Y/Triangle
+   // touches and goes down at a root (what A did here). B still lets go of a hold and still closes Algorithm, Glitch, the roots, an encounter
+   // and the silver egg. Menus, sticks, trigger, Start, View and the D-pad are unchanged. One action per press (edge of the button only).
+   if(down('back'))circle();
    aDownIn=null;
-   if(down('interact'))pressStart(t);
-   if(up('interact'))pressEnd(t);
+   if(down('interact'))view('algorithm');
+   if(down('glitch'))view('glitch');
+   if(down('touch'))pressStart(t);
+   if(up('touch'))pressEnd(t);
    G.look=look;G.runValue=run;
    if(look.m>0&&H.cinematic?.active)H.cinematic.stop?.('Manual control');
    yielded(H.embodied);
@@ -31101,8 +31122,10 @@ H.textStage={log:[],
  const KEYS=[['Venstre spak','Left stick','gå, dit du ser; litt eller helt ut','walk, the way you look; a little or all the way'],
   ['Høyre spak','Right stick','se deg rundt','look around'],
   ['Høyre avtrekker','Right trigger','løp','run'],
-  ['A · kryss','A · Cross','berør det som er midt i bildet; ved en rot: gå ned','touch what is in the middle of the picture; at a root: go down'],
-  ['B · sirkel','B · Circle','tilbake, slipp','back, let go'],
+  ['A · kryss','A · Cross','Algoritme (trykk igjen: tilbake til hagen); i menyer: velg','Algorithm (press again: back to the garden); in menus: choose'],
+  ['X · firkant','X · Square','Glitch (trykk igjen: tilbake til hagen)','Glitch (press again: back to the garden)'],
+  ['B · sirkel','B · Circle','filmisk modus på og av; ellers tilbake, slipp','cinematic mode on and off; otherwise back, let go'],
+  ['Y · trekant','Y · Triangle','berør det som er midt i bildet; ved en rot: gå ned','touch what is in the middle of the picture; at a root: go down'],
   ['Start · Options','Start · Options','denne menyen','this menu'],
   ['View · Share','View · Share','innstillinger for spillkontrollen','controller settings'],
   ['Pilene','D-pad','velg i menyer','choose in menus']];
@@ -31202,8 +31225,10 @@ H.textStage={log:[],
   ['lookX','axis','Skyv høyre spak mot høyre.','Push the right stick to the right.'],
   ['lookY','axis','Trekk høyre spak ned, mot deg.','Pull the right stick down, towards you.'],
   ['run','press','Trykk knappen for å løpe (høyre avtrekker).','Press the button for running (right trigger).'],
-  ['interact','press','Trykk knappen for å berøre (A eller kryss).','Press the button for touching (A or Cross).'],
-  ['back','press','Trykk knappen for tilbake (B eller sirkel).','Press the button for back (B or Circle).'],
+  ['interact','press','Trykk knappen for Algoritme og for å velge (A eller kryss).','Press the button for Algorithm and choosing (A or Cross).'],
+  ['glitch','press','Trykk knappen for Glitch (X eller firkant).','Press the button for Glitch (X or Square).'],
+  ['touch','press','Trykk knappen for å berøre (Y eller trekant).','Press the button for touching (Y or Triangle).'],
+  ['back','press','Trykk knappen for filmisk modus og tilbake (B eller sirkel).','Press the button for cinematic mode and back (B or Circle).'],
   ['menu','press','Trykk menyknappen (Start eller Options).','Press the menu button (Start or Options).'],
   ['settings','press','Trykk knappen for disse innstillingene (View, Select eller Share).','Press the button for these settings (View, Select or Share).']];
  const remap={active:false,step:-1,result:{},rest:[],restButtons:[],waiting:false,since:0,padId:'',message:''};
