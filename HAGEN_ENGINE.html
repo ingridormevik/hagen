@@ -24623,14 +24623,24 @@ gl_PointSize=clamp((1.1+level*.9+pulse*1.6)*30./max(1.,d),1.,6.);gl_Position=pro
  // Share of the precipitation that falls as snow at a given temperature (°C).
  const snowShare=t=>t==null?0:Math.min(1,Math.max(0,(3-t)/3));
  // Extra snow data at the visitor's place: snowfall, snow depth and temperature.
- async function fetchSnow(){
-  const w=H.weather,lat=w?.lat,lon=w?.longitude;if(!Number.isFinite(lat)||!Number.isFinite(lon))return;
+ const snowLocation=w=>Number.isFinite(w?.lat)&&Number.isFinite(w?.longitude)
+  ?w.lat.toFixed(3)+','+w.longitude.toFixed(3):'';
+ let nextFetch=0,lastSnowLocation="",snowRequest=0;
+ async function fetchSnow(w,location){
+  const lat=w.lat,lon=w.longitude,request=++snowRequest;
+  const current=()=>request===snowRequest&&location===snowLocation(H.weather);
   try{
-   const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+lat.toFixed(3)+'&longitude='+lon.toFixed(3)+'&current=snowfall,snow_depth,temperature_2m,precipitation&hourly=snow_depth,snowfall,precipitation,temperature_2m&past_days=1&forecast_days=1&timezone=GMT');
-   const json=await r.json(),d=json.current;if(!d)return;
+   const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+lat.toFixed(3)+'&longitude='+lon.toFixed(3)+'&current=snowfall,snow_depth,temperature_2m,precipitation&hourly=snow_depth,snowfall,precipitation,temperature_2m&past_days=2&forecast_days=1&timezone=GMT');
+   if(!r.ok)throw Error('Snow weather unavailable: '+r.status);
+   const json=await r.json(),d=json.current;
+   if(!current())return;
+   if(!d)throw Error('Snow weather response has no current data');
+   S.error=null;
+   const now=Date.now();let latestDepth=0,latestDepthTime=-Infinity;
    // Traces of the last 30 hours, in proportion to the snow water that actually fell (not a fixed
    // amount for any cold rain): 5 mm of snow water would be a full cover, fading with time.
-   try{const h=json.hourly,now=Date.now();let water=0;for(let i=0;i<h.time.length;i++){const ago=(now-Date.parse(h.time[i]+'Z'))/3600000;if(ago<0||ago>30)continue;
+   try{const h=json.hourly;let water=0;for(let i=0;i<h.time.length;i++){const time=Date.parse(h.time[i]+'Z'),ago=(now-time)/3600000;if(!Number.isFinite(ago)||ago<0||ago>30)continue;
+    const depth=h.snow_depth?.[i];if(Number.isFinite(depth)&&time>latestDepthTime){latestDepth=depth;latestDepthTime=time;}
     const p=h.precipitation[i]||0,sh=Math.max(snowShare(h.temperature_2m[i]),(h.snowfall[i]||0)>0?.6:0);
     water+=p*sh*(1-ago/30)*(1-Math.min(.9,Math.max(0,h.temperature_2m[i]??0)*.3));}
     S.trace=Math.min(1,water/5)*.6;
@@ -24638,16 +24648,16 @@ gl_PointSize=clamp((1.1+level*.9+pulse*1.6)*30./max(1.,d),1.,6.);gl_Position=pro
     // and faster when rain falls on it. What remains now is the trace the garden may still show.
     let pack=0;for(let i=0;i<h.time.length;i++){const ago=(now-Date.parse(h.time[i]+'Z'))/3600000;if(ago<0||ago>30)continue;const tC=h.temperature_2m[i]??0,sf=h.snowfall[i]||0,rain=Math.max(0,(h.precipitation[i]||0)-sf*.7);
      pack=Math.max(0,pack+sf-Math.max(0,tC)*.125-(tC>0?rain*.06:0));}S.recentSnow=pack;}catch{S.trace=0;S.recentSnow=0;}
-   S.temp=d.temperature_2m;S.depth=Math.max(0,d.snow_depth||0);
+   S.temp=d.temperature_2m;S.depth=Math.max(0,Number.isFinite(d.snow_depth)?d.snow_depth:latestDepth);
    const precip=Math.max(H.weather?.raw?.rainRate||0,d.precipitation||0);S.precip=precip;
    S.share=Math.max(snowShare(S.temp),(d.snowfall||0)>0?.6:0);S.snowingNow=(d.snowfall||0)>0||precip>0&&S.temp<=.5;S.rainOnly=precip>0&&!S.snowingNow;
    // Snow water per hour: the snow share of what is falling now, or the reported snowfall (cm, ~1:7).
    S.rate=Math.max(precip*S.share,(d.snowfall||0)*10/7);
    S.wet=S.rate>0?1-S.share:0;
    S.source=S.rate<=0?'':S.share>=.95?'snow at '+S.temp+' °C':'sleet at '+S.temp+' °C ('+Math.round(S.share*100)+' % snow)';
-  }catch(e){S.error=String(e);}
+  }catch(e){if(current()){S.error=String(e);nextFetch=performance.now()+60000;}}
  }
- let nextFetch=0;H.v45SnowRefetch=()=>{nextFetch=0;};
+ H.v45SnowRefetch=()=>{nextFetch=0;};
 
 
 
@@ -24683,7 +24693,11 @@ vec3 col=mix(vec3(.9,.93,.98),vec3(.97,.88,.7),vWarm*.65);col=mix(col,vec3(.78,.
   try{
    if(installed!==g.scene){installed=g.scene;g.scene.add(flakes);}
    const now=performance.now(),step=Math.max(0,Math.min(dt||.016,.1));
-   if(now>nextFetch&&H.weather?.ready){nextFetch=now+300000;fetchSnow();}
+   const weather=H.weather,location=snowLocation(weather);
+   // Cached weather can be ready before the active entrance resolves both coordinates.
+   if(!fixture&&weather?.ready&&!weather.pending&&location&&(location!==lastSnowLocation||now>=nextFetch)){
+    lastSnowLocation=location;nextFetch=now+300000;fetchSnow(weather,location);
+   }
    if(force){S.rate=Math.max(S.rate,1.2);S.temp=Math.min(S.temp??-1,-1);S.source='test (?snow=1)';}
    if(fixture){const f=FIX[fixture];nextFetch=Infinity;S.temp=f.temp;S.depth=f.depth;S.recentSnow=f.recent;S.precip=f.precip;S.snowingNow=f.now>0;S.rainOnly=f.precip>0&&!S.snowingNow;S.share=Math.max(snowShare(f.temp),f.now>0?.6:0);S.rate=Math.max(f.precip*S.share,f.now*10/7);if(!S.snowingNow)S.rate=0;S.wet=S.rate>0?1-S.share:0;S.trace=0;S.source='test (?snowtest='+fixture+')';if(H.weather?.raw)H.weather.raw.rainRate=S.rainOnly?f.precip:0;}
    // Flake count follows the real snowfall (mm water per hour): light snow sparse, heavy snow dense.
