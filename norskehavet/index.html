@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>HAGEN: Norskehavet</title>
-<!-- V48 ending (Ingrid 19 Nov: "use the one in Downloads ... adjust it to the setting of the garden").
-     From "HAGEN_ Easter egg draft.zip" (Downloads, 19 Nov 23:37), adapted: opened from the garden as
-     its ending (?embedded=1, no ENTER screen), the garden's own song file, fonts and three.js kept
-     locally (works offline), the garden's real weather and language, the line style of the garden,
-     and the garden's own forms at the start (pearl membranes, golden mushrooms, glowing roots).
-     Opened on its own (no ?embedded) it still works as before, with its ENTER screen. -->
+
+
+
+
+
+
 <style>
 @font-face{font-family:'Cormorant Garamond';font-style:normal;font-weight:400;font-display:swap;src:url(../assets/fonts/cormorant-garamond-latin-400-normal.woff2) format('woff2')}
 @font-face{font-family:'Cormorant Garamond';font-style:italic;font-weight:400;font-display:swap;src:url(../assets/fonts/cormorant-garamond-latin-400-italic.woff2) format('woff2')}
@@ -98,11 +98,11 @@ async function loadModel(name){const j=await (await fetch(`assets/${name}/${name
   dv.setUint32(12,jl,true);dv.setUint32(16,0x4E4F534A,true);out.fill(0x20,20,20+jl);out.set(enc,20);dv.setUint32(20+jl,bl,true);dv.setUint32(24+jl,0x004E4942,true);out.set(bin,28+jl);
   return gl.parseAsync(out.buffer,`assets/${name}/`)}
 const safe=(p,fb=null)=>Promise.race([p,new Promise(r=>setTimeout(()=>r(fb),30000))]).catch(e=>{console.warn('asset failed',e);return fb});
-// 27 Nov (#38, performance only; Ingrid: "Preparation must happen invisibly, without interrupting garden movement ...
-// Distribute expensive operations across frames where possible"): the scene is now prepared while the visitor approaches
-// the shell, and this page shares its main thread with the garden. Reading the ~12 MB of model text (JSON parse, base64,
-// GLB repack) now happens in a background worker, with exactly the same bytes as loadModel/b64bytes above; only the
-// GLTF/HDR parse stays here. If a worker cannot start, the functions above are used as before.
+
+
+
+
+
 const assetWorker=(()=>{try{const src=`const b64=s=>{const a=atob(s),n=a.length,o=new Uint8Array(n);for(let i=0;i<n;i++)o[i]=a.charCodeAt(i);return o};
 self.onmessage=async e=>{const {id,url,kind}=e.data;try{const j=await (await fetch(url)).json();
  if(kind==='hdr'){const b=b64(j.b64);self.postMessage({id,buf:b.buffer},[b.buffer]);return}
@@ -136,13 +136,13 @@ renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();w
 renderer.domElement.addEventListener('webglcontextrestored',()=>{const e=document.getElementById('err39');if(e)e.remove()});
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x06080a);
 const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.05,900);
-// 28 Nov (#38, performance only; Ingrid: preparation "must happen invisibly, without interrupting garden movement"): measured
-// while walking towards the shell, this page built its whole scene in one block of 0.43 s on the main thread it shares with
-// the garden (the walk froze once for 0.33-0.42 s). 0.11 s of that was three.js waiting for the shaders of the light
-// environment it makes from the HDR, compiled the moment before use. Opened from the garden, the build now lets one frame pass
-// between its sections (settle), and those shaders are compiled a few frames ahead into a render target, as they are drawn.
-// The same scene, light and environment are made in the same order; only when the work happens changes. Opened directly
-// (not from the garden) nothing changes: settle is then no wait at all.
+
+
+
+
+
+
+
 const settle=()=>EMB?nextFrame():0;
 await settle();
 if(HDR){const pm=new THREE.PMREMGenerator(renderer);HDR.mapping=THREE.EquirectangularReflectionMapping;
@@ -432,14 +432,14 @@ const sky=new THREE.Mesh(new THREE.SphereGeometry(420,48,24),skyMat);sky.visible
 const tanker=new THREE.Group();tanker.visible=false;scene.add(tanker);
 const shipMat=(col)=>new THREE.ShaderMaterial({uniforms:{...U,col:{value:new THREE.Color(col)},op:{value:0}},transparent:true,
   vertexShader:`${VS_FOG}void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vec4 mv=viewMatrix*w;vD=-mv.z;gl_Position=projectionMatrix*mv;}`,
-  // 26 Nov (Ingrid's chosen suggestion, "not a ghost ship, a memory"): the hull no longer flickers in and out and no
-  // longer pulses with the music; it is solid, keeping only a slow breath of its own.
+
+
   fragmentShader:`${FOG}${NOISE}uniform vec3 col;uniform float op,time,audio;${VS_FOG}void main(){float s=.75+.25*fbm(vW.xy*.4+vec2(time*.05,0.));
     float ghost=.95+.05*sin(time*.23+vW.x*.05);vec3 c=col*s;
     gl_FragColor=vec4(fog(c,vD*.85),op*ghost);}`});
-{// 2 Dec 2026 (Ingrid: "the flat, low-poly red hull is unfinished ... properly curved hull, detailed bridge and deck, painted steel with subtle weathering, physically coherent cargo, navigation lights and window illumination, wake and reflections").
- // Same ship, same place in the story (a red log carrier, white bridge aft, funnel, cargo on deck, searchlight, red bow light), now built as a lit vessel: a lofted hull from 44 stations,
- // a deck with bulwark, stacked logs in stanchion frames, a stepped deckhouse with lit window rows, deck cranes, masts, and a wake. Lit by the scene's own moon and sky, fogged by the scene's fog.
+{
+
+
  const L0=-21,L1=23,LEN=L1-L0,NS=44,NP=14,KEEL=-1.4,keelAt=u=>KEEL+1.35*Math.pow(Math.max(0,(u-.82)/.18),2),topAt=u=>4.2+.95*Math.pow(Math.abs(u-.42)*1.75,2.4)*(u>.42?1.15:.55);
  const ss=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
  const beam=u=>{const stern=.55+.45*ss(0,.16,u),bow=1-Math.pow(Math.max(0,(u-.74)/.26),1.7)*.985;return 2.85*stern*Math.max(.015,bow)};
@@ -514,7 +514,7 @@ await settle();
 /* ================= under the surface: kelp forest and the wreck ================= */
 const under=new THREE.Group();under.visible=false;scene.add(under);
 const FLOOR=-22;
-// 2 Dec (#39, Ingrid: the seabed looked weird, it should be as crisp as the garden): finer relief on top of the long swells (ridges, sand ripples, hollows); one function shared by the floor and everything that touches it
+
 const sbD=(x,z)=>ENDING39?(.42*Math.sin(x*.61+Math.sin(z*.37)*1.3)*Math.cos(z*.53-x*.21)+.2*Math.sin(x*1.37-z*1.11)+.09*Math.sin((x*.8+z*.6)*3.1+Math.sin(x*.5)*2.)):0;
 const seabedHeight=(x,z)=>FLOOR+Math.sin(x*.08)*1.2+Math.cos(z*.07+x*.03)*1.4+Math.sin(x*.4+z*.3)*.25+sbD(x,z);
 const rockFrag=`${FOG}${NOISE}uniform float time,audio,sb39;varying vec3 vN;${VS_FOG}void main(){float top=smoothstep(.1,.9,vN.y);
@@ -591,9 +591,9 @@ const rays=[];for(let i=0;i<14;i++){const m=new THREE.Mesh(new THREE.PlaneGeomet
 const SN=5000,snowA=new Float32Array(SN*3);for(let i=0;i<SN;i++)snowA.set([rnd(-30,30),rnd(-24,0),rnd(-30,30)],i*3);
 const snowGeo=new THREE.BufferGeometry();snowGeo.setAttribute('position',new THREE.BufferAttribute(snowA,3));
 const snow=new THREE.Points(snowGeo,new THREE.PointsMaterial({map:SOFT,size:.09,color:new THREE.Color(.45,.55,.53),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.7}));snow.frustumCulled=false;under.add(snow);
-// fish (sei / pollock school)
-// 23 Nov: real fish shapes instead of grey eight-sided lumps a metre long (Ingrid, 21 Nov: "what's the white things hanging
-// around"): a slim half-metre body, a forked tail and a dorsal fin, dark back and a faint silver belly, the tail beating.
+
+
+
 const FN=140,fishMat=new THREE.ShaderMaterial({uniforms:U,side:THREE.DoubleSide,
   vertexShader:`uniform float time;varying vec3 vN;${VS_FOG}void main(){vec3 p=position;float ph=float(gl_InstanceID)*1.73;
     float tail=1.-smoothstep(-.33,.12,p.z);p.x+=sin(time*7.+ph+p.z*5.)*(.05*tail*tail+.006);
@@ -623,9 +623,9 @@ const driftSupport=new THREE.Vector3(0,0,0),seatWorld=new THREE.Vector3(),seatOf
   if(!supportFound)driftSupport.set(0,lg.position.y+geo.boundingBox.min.y*k,0);
   GY=.25+driftSupport.y+.008+L*SE;}
  ROOTSET.forEach(({geo,mat},i)=>{const sz=new THREE.Vector3();geo.boundingBox.getSize(sz);const rt=new THREE.Mesh(geo,wet(mat));rt.scale.setScalar((i?4.5:5.5)/Math.max(sz.x,sz.z));rt.rotation.set(i*1.3,0,Math.PI/2);rt.position.set(11.7-i*.5,0,0);drift.add(rt);driftWood.plate.push(rt)});
- // 23 Nov (Ingrid: "the glass drifting beside the driftwood makes no sense"): the second, small glass bottle that floated in
- // the water beside the log, and its glow, are gone. The garden's own glass, seated on the driftwood, stays.
- // 23 Nov: the 18 pale ice floes that lay around the wood are gone (Ingrid, 21 Nov: "the white things on the water is not good").
+
+
+
 }
 
 if(ENDING39){try{if(!(driftWood.log&&driftWood.plate.length))throw new Error('the driftwood was not found');const m=await import('./ending39.js');build39r=await m.build39({drift,log:driftWood.log,plate:driftWood.plate,U,fade:driftMats});if(!build39r)throw new Error('the roots could not be placed on the wood');
@@ -661,9 +661,9 @@ const oceanRootMat=new THREE.ShaderMaterial({uniforms:{...U,anchorShift:{value:r
  vertexShader:`attribute float anchorWeight;uniform vec3 anchorShift;uniform float time;varying vec2 vUv;varying vec3 vN;${VS_FOG}void main(){vec3 p=position+anchorShift*anchorWeight;float free=sin(uv.x*3.14159);p.x+=sin(time*.24+uv.y)*free*.09;p.z+=cos(time*.21+uv.y)*free*.07;vec4 w=modelMatrix*vec4(p,1.);vW=w.xyz;vUv=uv;vN=normal;vec4 mv=viewMatrix*w;vD=-mv.z;gl_Position=projectionMatrix*mv;}`,
  fragmentShader:`${FOG}uniform float time,audio,reveal,gold;varying vec2 vUv;varying vec3 vN;${VS_FOG}void main(){float pulse=pow(.5+.5*sin(vUv.x*19.-time*.65+vUv.y),10.);float light=.35+.65*abs(dot(normalize(vN),normalize(vec3(-.3,1.,.2))));vec3 c=mix(vec3(.075,.10,.07)*light+vec3(.24,.26,.14)*pulse*(.45+audio*.35),vec3(.085,.062,.03)*light+vec3(1.,.72,.34)*pulse*(.55+audio*1.1),gold);   /* #39: the garden golden, glowing with the sound, not green */gl_FragColor=vec4(fog(c,vD),reveal);}`});
 const oceanRoots=new THREE.Mesh(oceanRootGeo,oceanRootMat);oceanRoots.frustumCulled=false;under.add(oceanRoots);
-// 26 Nov (Ingrid's chosen suggestion, "let the roots continue under the sea"): where the root threads reach the seabed,
-// a new mycelium spreads slowly outwards, in the garden's own golden line and pulse. The garden has not gone; it has
-// found a new place to take root. Revealed with the film time (see seaMycMat.uniforms.grow in the frame loop).
+
+
+
 const seaMycP=[],seaMycPh=[];
 function growSea(x,z,a,steps,ph,depth){for(let i=0;i<steps;i++){const nx=x+Math.cos(a)*.45,nz=z+Math.sin(a)*.45;
   seaMycP.push(x,seabedHeight(x,z)+.04,z,nx,seabedHeight(nx,nz)+.04,nz);seaMycPh.push(ph+i,ph+i+1);x=nx;z=nz;a+=rnd(-.45,.45);
@@ -681,10 +681,10 @@ const BN=160,bubA=new Float32Array(BN*3);for(let i=0;i<BN;i++)bubA.set([rnd(-4,4
 const bubGeo=new THREE.BufferGeometry();bubGeo.setAttribute('position',new THREE.BufferAttribute(bubA,3));
 const bubbles=new THREE.Points(bubGeo,new THREE.PointsMaterial({map:SOFT,size:.07,color:new THREE.Color(.75,.9,.92),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.55}));
 bubbles.frustumCulled=false;bubbles.visible=false;scene.add(bubbles);let wetAt=-9,wasUnder=false;const swayOff=new THREE.Vector3();
-// 23 Nov (Ingrid: "Something weird with the roots hanging down also from the log ... it got away and it was removed and it
-// got away"): the threads and the driftwood are both see-through materials, so which was drawn first changed as the camera
-// circled, and the wood (drawn second) wiped out the threads in front of it. The threads are now always drawn after the
-// wood (and still before the sea surface when seen from above, so they stay under the water).
+
+
+
+
 oceanRoots.renderOrder=8;
 await settle();
 /* ================= golden spray from the neck (world space) ================= */
@@ -702,8 +702,8 @@ const spray=new THREE.Points(spGeo,sprayMat);spray.frustumCulled=false;spray.vis
 await settle();
 /* ================= text ================= */
 const lineEl=document.getElementById('line');let lt;
-// V48: Norwegian when the garden is in Norwegian. The versions marked V46 are the ones the garden's
-// conch ending already had; the others are Claude's translations (19 Nov), listed for Ingrid.
+
+
 const NO={
  'Under the leaves, something hums\nin a voice I know.':'Under bladene nynner noe\nmed en stemme jeg kjenner.',                         // V46
  'The sound comes from below.\nI follow the threads toward it.':'Lyden kommer nedenfra.\nJeg følger trådene mot den.',
@@ -717,14 +717,14 @@ const NO={
  'On a ship, I met my first machine.\nIt only listened.':'På et skip møtte jeg min første maskin.\nDen bare lyttet.',                // V46
  'Now I am building one that answers.\nIt stays where it is planted. It takes nothing with it.':'Nå bygger jeg en som svarer.\nDen blir der den er plantet. Den tar ingenting med seg.',
  'A connection can close.\nWhat grew in the glass remains.':'En forbindelse kan lukke seg.\nDet som vokste i glasset, blir værende.',
- 'The roots did not stop at the water.\nThey grew down into the sea, and held.':'Røttene stoppet ikke ved vannet.\nDe vokste ned i havet, og holdt.',   // 23 Nov, Claude's draft
+ 'The roots did not stop at the water.\nThey grew down into the sea, and held.':'Røttene stoppet ikke ved vannet.\nDe vokste ned i havet, og holdt.',
  'A tree that falls into a river can cross an ocean.\nIt does not arrive alone. Something carries it.':'Et tre som faller i en elv, kan krysse et hav.\nDet kommer ikke fram alene. Noe bærer det.',
  'One life is a small light on a large water.\nIt is carried all the same.':'Ett liv er et lite lys på et stort vann.\nDet blir båret likevel.'
 };
-// V48: the words come in with Morse (Ingrid 19 Nov: "they come in with Morse"). Each word's first
-// letter is sent as a quick signal (the word blinks dot and dash, with a soft noise tap from the
-// garden's Morse garden, no tone), and then the word settles with its light. Norwegian Æ Ø Å have their
-// own Morse signs. Without sound, the blinking alone carries it.
+
+
+
+
 const MORSE={A:'.-',B:'-...',C:'-.-.',D:'-..',E:'.',F:'..-.',G:'--.',H:'....',I:'..',J:'.---',K:'-.-',L:'.-..',M:'--',N:'-.',O:'---',P:'.--.',Q:'--.-',R:'.-.',S:'...',T:'-',U:'..-',V:'...-',W:'.--',X:'-..-',Y:'-.--',Z:'--..','Æ':'.-.-','Ø':'---.','Å':'.--.-'};
 const DOT=.055,DASH=.165,GAP=.055,WORDGAP=.11;let tapNoise=null,tapOut=null;
 function tap(at,len){if(!ctx||ctx.state!=='running')return;
@@ -736,7 +736,7 @@ const lineTimers=[];let lineRevealTimer=0;const POEM_STEP=.05;
 const reducedReading=matchMedia('(prefers-reduced-motion:reduce)').matches;
 function readingPlan(t,hold=6500){
  const text=LANG==='no'?(NO[t]||t):t,words=text.trim().split(/\s+/);
- let signal=0;const poem=POEM_SET.has(t);   // 23 Nov: Ingrid's poems fade in word after word, without the Morse letters
+ let signal=0;const poem=POEM_SET.has(t);
  if(poem)signal=reducedReading?0:words.length*POEM_STEP;
  else if(!reducedReading)for(const word of words){const code=MORSE[(word.match(/[A-Za-zÆØÅæøå]/)?.[0]||'').toUpperCase()]||'';for(const c of code)signal+=(c==='-'?DASH:DOT)+GAP;signal+=WORDGAP;}
  const linger=Math.max(9000,hold,words.length*(poem?350:480));
@@ -776,10 +776,10 @@ function updateOcean(t){
   const swell=.65+.35*Math.sin(t*.31),wash=Math.pow(.5+.5*Math.sin(t*.37+.4),2);
   oceanBody.gain.setTargetAtTime(reveal*.04*swell,c,1.5);oceanShore.gain.setTargetAtTime(reveal*.02*wash,c,1.1);
 }
-// 26 Nov (Ingrid's chosen suggestion, "the ship as a memory"): the tanker is heard long before it is seen: a far, low
-// engine with a slow diesel beat, water against the hull and now and then metal creaking, all placed where the ship is
-// (an HRTF panner, positioned relative to the camera so the shared listener is never moved). The sources join
-// oceanSources/oceanNodes, so stopOcean stops them on the way back to the garden.
+
+
+
+
 const shipV=new THREE.Vector3();let shipPan=null,shipBus=null,shipNoise=null,shipCreakAt=0;
 function startShip(noise,master){
   shipNoise=noise;shipBus=ctx.createGain();shipBus.gain.value=0;
@@ -828,10 +828,10 @@ async function startAudio(){
   analyser=ctx.createAnalyser();analyser.fftSize=256;fbuf=new Uint8Array(analyser.frequencyBinCount);
   const dl=ctx.createDelay();dl.delayTime.value=.43;const fb=ctx.createGain();fb.gain.value=.4;
   panner=ctx.createPanner();panner.panningModel='HRTF';panner.distanceModel='linear';panner.rolloffFactor=0;songFilter.connect(panner);panner.connect(songGain);songGain.connect(master);songGain.connect(analyser);songGain.connect(dl);dl.connect(fb).connect(dl);dl.connect(master);
-  // grandfather's song: place song.mp3 next to this file. Without it, a placeholder melody plays.
-  // 26 Nov (Ingrid: "Rett lydfilstien i Norskehavet slik at den samme originale melodien brukes både ved direkte åpning og
-  // ved inngang gjennom skjellet"): opened directly, the scene asked for assets/song.mp3 (404) and fell back to the
-  // placeholder melody. Both ways now load the same file; the music, its processing and timing are unchanged.
+
+
+
+
   try{const r=await fetch('../assets/threshold/song.mp3');if(!r.ok)throw 0;const b=await ctx.decodeAudioData(await r.arrayBuffer());const s=ctx.createBufferSource();s.buffer=b;s.loop=true;s.connect(songFilter);const offset=BR?.songOffset?BR.songOffset+Math.max(0,(Date.now()-BR.songCapturedAt)/1000):0;s.start(0,offset%b.duration);pad.gain.value=0;fb.gain.value=.22}catch(e){placeholderSong()}
 }
 function placeholderSong(){const mel=[[7,1],[5,.5],[3,.5],[2,1],[0,1],[2,1],[3,.5],[5,.5],[7,2],[10,1],[9,.5],[7,.5],[5,1],[3,1],[2,2],[0,1],[2,1],[3,1],[2,1],[0,3]];
@@ -855,29 +855,26 @@ const ray=new THREE.Raycaster(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),0
 
 /* ================= timeline ================= */
 let state='intro',T=0,filmTime=0,said={},swellOn=0,touching=0,idleAt=0;const clock=new THREE.Clock();
-// Original words, cue positions and camera path; each interval now includes a full
-// signal, reveal, reading hold and dissolve in the selected language.
-// 23 Nov: Ingrid's five poems, exactly as she gave them, between the scene's lines ("Poems between the lines"), in her
-// order: the grandfather first, then the mother, inheritance and the sea (the shell), and the last one just before the
-// visitor returns to the garden. English for every visitor until Ingrid sends the Norwegian ("I send Norwegian").
-// Later the same day (Ingrid: "don't need to write my grandfather, my mother. It's like just the poet vibe" / "nothing is
-// happening here ... It takes too long ... Not wait so long until drifting"): no titles; nothing is added before the drift,
-// the poems come in the film's long stretches (the bottle at sea, under the water, the dive, the far view), and they fade in
-// whole, without the Morse letters, so they add little time.
+
+
+
+
+
+
+
+
+
 const POEMS=[
- 'You were the first place\nI did not have to earn my place.\n\nBefore I knew what safety meant,\nI knew how it felt beside you.',
- 'I grew beneath your branches,\nlearning which way the wind would turn.\n\nSome roots keep reaching\nlong after the ground has changed.',
- 'I inherited more than your names.\n\nSome things were given.\nSome things were missing.\n\nI carried both.',
  'You taught me how to listen\nto a song I did not yet understand.\n\nNow I hold the sea to my ear,\nand somewhere, you are singing.',
  'I cannot return to the people we were.\n\nBut I can return to what remains,\nand decide what grows from here.'
 ];
 const POEM_SET=new Set(POEMS);
-// 23 Nov (Ingrid, with a picture of the light cloud: "in the ending, right, we don't need the garden, like we don't need the
-// part where there is a garden. We just need to go directly into this, so it matches. So edit it, immersively, so the shell
-// turns into this animation and continues with the rest"): opened from the garden (EMB), the scene starts with its garden
-// already turned into light (film time 5.5, the cloud complete) and shows none of its own garden: only the light and the
-// golden mycelium threads, converging where the shell lay. From 14 the garden grows back inside the glass from nothing, as
-// it did. Opened on its own (no ?embedded) the scene is as before.
+
+
+
+
+
+
 const NOGARDEN=EMB;let mycFade=1;
 const SEA_CUES=[
  {at:NOGARDEN?5.5:0,key:'melody',text:'I know the melody\nbefore I know the words.',hold:6000},
@@ -887,21 +884,21 @@ const SEA_CUES=[
  {at:22.5,key:'h',text:'I carry every signal in my pocket.\nStill, the contact does not arrive.',hold:5400},
  {at:28,key:'i',text:'On a ship, I met my first machine.\nIt only listened.',hold:5000},
  {at:33.5,key:'j',text:'Now I am building one that answers.\nIt stays where it is planted. It takes nothing with it.',hold:6800},
- // 23 Nov (Ingrid: "the poem about the glass in the sea ... we need to adjust it so it fits the narrative ... something about
- // roots connected to the sea"): CLAUDE'S DRAFT for Ingrid to rewrite, at the dive along the root threads to the seabed.
- // It was: 'A connection can close.\nWhat grew in the glass remains.'
+
+
+
  {at:42,key:'e',text:'The roots did not stop at the water.\nThey grew down into the sea, and held.',hold:6500},
- // (Ingrid, 23 Nov: "too much text and it's too long" / "the very personal thing we can take away"; her choice: the family
- // poems. Grandfather, Mother and What We Inherit, POEMS[0-2], are kept above but not shown.)
- {at:57,key:'p4',text:POEMS[3],hold:9000},         // deep in the sea: "Now I hold the sea to my ear"
+
+
+ {at:57,key:'p4',text:POEMS[0],hold:9000},         // deep in the sea: "Now I hold the sea to my ear"
  {at:63,key:'f',text:'A tree that falls into a river can cross an ocean.\nIt does not arrive alone. Something carries it.',hold:7000},
  {at:72,key:'k',text:'One life is a small light on a large water.\nIt is carried all the same.',hold:9000},
- {at:76,key:'p5',text:POEMS[4],hold:9000}          // the last, just before the way back to the garden
+ {at:76,key:'p5',text:POEMS[1],hold:9000}          // the last, just before the way back to the garden
 ];
 let filmEnd=0;
 for(let i=0;i<SEA_CUES.length;i++){
  const cue=SEA_CUES[i],next=SEA_CUES[i+1]?.at??80;
- cue.start=filmEnd;cue.duration=Math.max((next-cue.at)*1.35,readingPlan(cue.text,cue.hold).total/1000)*(ENDING39?(i<3?.65:.8):1);filmEnd+=cue.duration;   // 1 Dec (#39, Ingrid: the film takes too long, 'nobody wants this'): the first three lines are shown 35 % and the rest 20 % faster; the lines, their order and the pictures are the same
+ cue.start=filmEnd;cue.duration=Math.max((next-cue.at)*1.35,readingPlan(cue.text,cue.hold).total/1000)*(ENDING39?(i<3?.65:.8):1);filmEnd+=cue.duration;
 }
 function advanceFilm(dt){
  filmTime+=dt;let cue=SEA_CUES[SEA_CUES.length-1],index=SEA_CUES.length-1;
@@ -911,7 +908,7 @@ function advanceFilm(dt){
  if(!said[cue.key]){said[cue.key]=1;say(cue.text,cue.hold);if(cue.key==='c')document.getElementById('corner').style.opacity=0;}
 }
 const camLocal=new THREE.Vector3(),camStart=new THREE.Vector3(),look=new THREE.Vector3(),tmp=new THREE.Vector3();
-// 30 Nov / 1 Dec (#39 camera, Ingrid: the roots, the old cables and the red, yellow and white plugs must be clearly visible; and the film's own cinematic must stay): from film time 40, close past the hanging roots and cables (the study's views 5 and 4, the approved shot), then away.
+
 let C39=null;
 function cam39(){
   const PC=build39r.PC,PB=build39r.PB,V3=(x,y,z)=>new THREE.Vector3(x,y,z);drift.updateMatrixWorld(true);
@@ -941,8 +938,8 @@ document.getElementById('enter').onclick=begin;
 let leaving=false;const leave=()=>{if(leaving)return;leaving=true;if(BR?.close){document.documentElement.style.background='transparent';document.body.style.background='transparent';document.body.style.transition='opacity 1.4s ease';document.body.style.opacity=0;setTimeout(()=>{stopOcean();BR.close()},1450)}else{stopOcean();location.reload()}};   // 30 Nov: it dissolves into the garden, it does not cut
 document.getElementById('again').onclick=leave;
 if(LANG==='no')document.getElementById('again').textContent='TILBAKE TIL HAGEN';
-// 24 Nov (Ingrid's V50 brief): '← the garden' does the same as RETURN TO THE GARDEN, at any moment of the film, so leaving
-// early does not need the Esc key (mouse, touch and controller visitors had to wait for the end).
+
+
 {const back=document.getElementById('back');back.onclick=leave;if(LANG==='no'){back.textContent='← hagen';back.setAttribute('aria-label','Tilbake til hagen');}}
 {const corner=document.getElementById('corner');corner.textContent=BR?.weather?.line||(LANG==='no'?(SNOW?'Snøen legger seg over røttene':RAIN>.05?'Regnet når røttene':'Jorden holder på fuktigheten'):(SNOW?'Snow settles over the roots':RAIN>.05?'Rain reaches the roots':'The soil keeps its moisture'))}
 // V48RC (audit, 20 Nov): every part of the ending that is first shown later (the light cloud, the glass,
@@ -986,13 +983,13 @@ async function warmUp(){
     await new Promise(res=>requestAnimationFrame(res))}
   renderer.setRenderTarget(old);composer.render();
   parts.forEach((o,i)=>o.visible=was[i]);camera.position.copy(savedP);camera.quaternion.copy(savedQ);camera.updateMatrixWorld();
-  // 27 Nov (#38, performance only; Ingrid: "the shell transition and Norskehavet scene still have noticeable lag"): measured,
-  // the first frame after go() still compiled shaders for 1.28 s on the main thread the garden shares. The scene starts with
-  // two point lights (walkLight, frameLight; the driftwood's seaLight comes later), but the warm-up above compiled with every
-  // part visible (three point lights), and its first compile ran before those two lights existed (one). three.js keys its
-  // shaders by the number of visible lights, so the started scene's set was missing. It is now compiled here as well, with
-  // the parts back as they were (the scene's own starting light), into a render target like the composer's scene pass.
-  // Nothing the visitor sees or hears changes; this happens before the scene is shown.
+
+
+
+
+
+
+
   try{renderer.setRenderTarget(rt);if(renderer.compileAsync)await renderer.compileAsync(scene,camera);renderer.render(scene,camera);await new Promise(res=>requestAnimationFrame(res))}catch(e){}finally{renderer.setRenderTarget(old)}
   rt.dispose();
   if(live39){for(let i=0;i<70&&live39.status!=='live';i++){live39.step(0,0,true);await nextFrame()}if(live39.status==='live')live39.warm();else showErr39('the garden was not found while the scene prepared: '+live39.status)}
@@ -1056,12 +1053,12 @@ function frameLoop(){
     if(dist<5&&!said.b){said.b=1;say(RAIN>.05||!WXK?'A photograph lies in the rain.\nThe water has not reached the face.':'A photograph lies in the leaves.\nThe water has not reached the face.')}
     if(dist<1.9&&state==='garden'){state='leaving';T=filmTime=0;camStart.copy(world.worldToLocal(camera.position.clone()));cloud.visible=true;clearTimeout(beginLineTimer);advanceFilm(0)}
   } else {
-    advanceFilm(filmDt);camera.position.sub(swayOff);swayOff.set(0,0,0);   // the current's sway is an offset for one frame only, so it never builds up
-    // 26 Nov (Ingrid's chosen suggestion, "the last scene"): after the last poem the world goes on. post = seconds since
-    // the film ended; the camera keeps drifting back, the ship sails on, the song fades while sea and rain continue.
+    advanceFilm(filmDt);camera.position.sub(swayOff);swayOff.set(0,0,0);
+
+
     const post=Math.max(0,filmTime-filmEnd);
-    // (26 Nov evening, #27, Ingrid: "the music in the end of the sea scene is cut off suddenly": the song no longer fades
-    // after the last poem; it plays on as before. The camera drift and the ship sailing on stay.)
+
+
     if(ctx){songGain.gain.setTargetAtTime(.95,ctx.currentTime,.8);songFilter.frequency.setTargetAtTime(9000,ctx.currentTime,1);
       rainGain.gain.setTargetAtTime(camera.position.y<0?0:.11*(WXK?RAIN:1),ctx.currentTime,.6);deepGain.gain.setTargetAtTime(camera.position.y<0?.35:seg(T,11,16)*.22,ctx.currentTime,.6);
       uwFilter.frequency.setTargetAtTime(camera.position.y<0?750:18000,ctx.currentTime,.5)}   // 26 Nov: the sound sinks under the water more slowly (was .25)
@@ -1119,9 +1116,9 @@ function frameLoop(){
       bubbles.position.set(camera.position.x,Math.min(camera.position.y+3,0),camera.position.z);swayOff.set(Math.sin(t*.37)*.18,Math.sin(t*.29)*.06,Math.cos(t*.31)*.15);camera.position.add(swayOff);}
     if(uw)skyMat.uniforms.op.value=0;   // 23 Nov: no sky under the water (its pale horizon showed as a white bar past the far edges of the sea and the seabed)
     if(window.rootLight39){const rl=window.rootLight39;rl.position.copy(camera.position);rl.intensity=uw?34*seg(T,28,36)*(1-seg(T,60,70)):0}
-    sea.renderOrder=uw?-1:10;           // 23 Nov: under the water the surface is drawn first, so it no longer cuts the golden particles and root threads off along a straight line
-    // 26 Nov (Ingrid: "we forgot ... the red ship that's coming in the end"): a lost line break had put the next line
-    // inside the comment above, so the ship was never shown and the light rays under water never switched on.
+    sea.renderOrder=uw?-1:10;
+
+
     tanker.visible=shipReflect.visible=!uw&&T>9;rays.forEach(r=>{r.lookAt(camera.position.x,r.position.y,camera.position.z);r.visible=camera.position.y<-3});
     // 26 Nov: a slight VHS flicker while the ship passes the middle of the view, like a memory from another time
     if(tanker.visible&&to>.3){const sp=shipV.copy(tanker.position).project(camera);if(sp.z<1&&Math.abs(sp.x)<.3&&Math.abs(sp.y)<.9)grade.uniforms.glitch.value=Math.max(grade.uniforms.glitch.value,.1*(1-Math.abs(sp.x)/.3)*(Math.random()<.7?1:.3));}
