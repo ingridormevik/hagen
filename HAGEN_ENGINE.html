@@ -1826,7 +1826,8 @@ function renderSoilText(){
  const current=H.ecology?.story.current;if(!H.soilText)return;
  const settings=H.textSettings,lang=settings.lang==='no'?'nb':'en',line=current?.line,voice=soilVoice(line);
  H.soilReading.style.display=settings.visible?'':'none';H.soilReading.setAttribute('aria-hidden',String(!settings.visible||!current));
- H.soilText.textContent=line&&!line[5]?line[lang==='en'?1:0]:'';H.soilText.lang=lang;H.soilText.dir='ltr';
+ H.soilText.toggleAttribute('data-verse',!!current?.key?.startsWith?.('verse.'));
+ H.soilText.textContent=line&&!line[5]?line[lang==='en'?1:0]:'';H.soilText.lang=current?.key?.startsWith?.('verse.')?(lang!=='en'&&line&&line[0]!==line[1]?'nn':'en'):lang;H.soilText.dir='ltr';
  H.soilVoices.style.display=voice?'':'none';H.soilVoices.setAttribute('aria-hidden',String(!settings.visible||!voice));
  const roman=voice?.lang==='ur'&&settings.romanUrdu;
  H.soilWhisper.textContent=voice?(voice.localized?voice[settings.lang]:roman?voice.roman:voice.text):'';
@@ -2901,7 +2902,8 @@ function* buildGardenSection(parent,index){
  const earthTexture=texture(false);if(H.quickGarden)yield;const barkTexture=texture(true);if(H.quickGarden)yield;const sporeCanvas=document.createElement('canvas');sporeCanvas.width=sporeCanvas.height=64;const sporeContext=sporeCanvas.getContext('2d'),sporeGradient=sporeContext.createRadialGradient(32,32,0,32,32,32);sporeGradient.addColorStop(0,'rgba(255,255,255,1)');sporeGradient.addColorStop(.34,'rgba(255,255,255,.78)');sporeGradient.addColorStop(1,'rgba(255,255,255,0)');sporeContext.fillStyle=sporeGradient;sporeContext.fillRect(0,0,64,64);g.softSporeTexture=new T.CanvasTexture(sporeCanvas);
  const ground=new T.PlaneGeometry(48,80,32,64);ground.rotateX(-Math.PI/2);ground.translate(0,0,-36);const gp=ground.attributes.position,colors=[];
  H.v56Edge??=!/[?&]earthedge=0\b/.test(location.search);const afEdge=(x,z)=>{if(!globalThis.HAGEN_AF)return 0;const n=Math.sin(z*.37+x*.11)*.5+Math.sin(z*.83-x*.29+1.7)*.3+Math.sin(z*1.9+x*.7+4.1)*.2,t=Math.abs(x)-(19+n*3.2);return t<=0?0:H.v56Edge?Math.min(.5,t*t*.05+t*.06):Math.min(.5,.18+t*.25);};   /* 13 Dec night: the garden earth eases under the woodland ground from zero instead of dropping 18 cm at once, so no straight dark lip where they meet; ?earthedge=0 = the step as before */
- for(let i=0;i<gp.count;i++){const x=gp.getX(i),z=gp.getZ(i);gp.setY(i,gardenHeight(x,z)-afEdge(x,z));col.set(Math.abs(x-gardenPath(z))<1.65?'#132b2e':'#17363a');col.multiplyScalar(.82+random()*.3);colors.push(col.r,col.g,col.b);}ground.setAttribute('color',new T.Float32BufferAttribute(colors,3));ground.computeVertexNormals();
+ H.v60Floor??=!(()=>{try{return /[?&]floor=0\b/.test(location.search+'&'+parent.location.search);}catch{return /[?&]floor=0\b/.test(location.search);}})();   /* 25 Dec: a living floor along the path; ?floor=0 = the floor as before */
+ for(let i=0;i<gp.count;i++){const x=gp.getX(i),z=gp.getZ(i);gp.setY(i,gardenHeight(x,z)-afEdge(x,z));col.set(H.v60Floor?(Math.abs(x-gardenPath(z))<1.65?'#1f2f25':'#1b3431'):(Math.abs(x-gardenPath(z))<1.65?'#132b2e':'#17363a'));col.multiplyScalar(.82+random()*.3);colors.push(col.r,col.g,col.b);}ground.setAttribute('color',new T.Float32BufferAttribute(colors,3));ground.computeVertexNormals();
  groups['01_EARTH'].add(new T.Mesh(ground,new T.MeshStandardMaterial({vertexColors:true,map:earthTexture,bumpMap:earthTexture,bumpScale:.025,roughness:1})));
  yield;
  const rockMaterial=new T.MeshStandardMaterial({map:barkTexture,bumpMap:barkTexture,bumpScale:.018,roughness:.83});const rocks=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),rockMaterial,180);
@@ -3138,16 +3140,18 @@ function* addGardenElements(g,T,random,gardenPath,gardenHeight,membrane){
  const vertices=[],colors=[],dust=[],dustColors=[],color=new T.Color();
  const palette=['#d8dfe9','#b7cfe5','#c2b7d8','#b4d7d1','#d7b982'];
  function segment(a,b,c){vertices.push(...a,...b);colors.push(c.r,c.g,c.b,c.r,c.g,c.b);}
- function branch(x,y,z,angle,length,rise,depth,hue){
+ function branch(x,y,z,angle,length,rise,depth,hue,arch=.12,dim=1){
   let last=[x,y,z];const phase=random()*6.283;
   for(let i=1;i<=8;i++){const t=i/8,dx=Math.cos(angle)*length*t,dz=Math.sin(angle)*length*t;
-   const p=[x+dx+Math.sin(t*4+phase)*Math.sin(t*Math.PI)*.09,y+rise*t+Math.sin(t*Math.PI)*.12,z+dz];
-   color.set(palette[(hue+(i===7?1:0))%palette.length]);segment(last,p,color);if(i%2===0){dust.push(...p);dustColors.push(color.r,color.g,color.b);}
-   if(depth>0&&(i===4||i===7))branch(...p,angle+(i===4?1:-1)*(.45+random()*.7),length*.48,rise*.37,depth-1,hue);
+   const p=[x+dx+Math.sin(t*4+phase)*Math.sin(t*Math.PI)*.09,y+rise*t+Math.sin(t*Math.PI)*arch,z+dz];
+   color.set(palette[(hue+(i===7?1:0))%palette.length]).multiplyScalar(dim);segment(last,p,color);if(i%2===0){dust.push(...p);dustColors.push(color.r,color.g,color.b);}
+   if(depth>0&&(i===4||i===7))branch(...p,angle+(i===4?1:-1)*(.45+random()*.7),length*.48,rise*.37,depth-1,hue,arch,dim);
    last=p;
   }
  }
  for(let i=0;i<30;i++){const z=2-random()*77,x=gardenPath(z)+(i%2?1:-1)*(1.9+random()*5.5),y=gardenHeight(x,z)+.035;branch(x,y,z,random()*6.283,.45+random()*1.2,.15+random()*1.1,2,i%5);}
+ // 25 Dec: fine threads of light lying in the floor of the middle, quieter than the branches beside it (?floor=0 = none)
+ if((H.v60Floor??=!(()=>{try{return /[?&]floor=0\b/.test(location.search+'&'+parent.location.search);}catch{return /[?&]floor=0\b/.test(location.search);}})()))for(let i=0;i<44;i++){const z=2-random()*77,x=gardenPath(z)+(random()-.5)*3.4,y=gardenHeight(x,z)+.012;branch(x,y,z,random()*6.283,.35+random()*.8,.01,1,i%5,.012,.55);}
  const sediment=[],sedimentColors=[],sedimentPalette=['#645139','#7b6744','#405335','#9a7a4b'];
  for(let i=0;i<420;i++){
   const z=4-random()*80,x=gardenPath(z)+(random()-.5)*25,y=gardenHeight(x,z)+.018,angle=random()*6.283,length=.035+random()*.26;
@@ -3168,6 +3172,23 @@ function* addGardenElements(g,T,random,gardenPath,gardenHeight,membrane){
  const node=g.nodePositions[nearest];for(let i=0;i<4;i++){const a=[x+i*.015,y+.05,z],b=[node.x,node.y+.03,node.z];color.set('#c2d5e7');segment(a,b,color);}
  }
  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ // 26 Dec: a sixth way down in the first clearing, a real opening with the
+ // same descent and room; the blue mycelium below makes it blue. For every visitor (?bluemycelium=0 = without it); ?bluepassage=old = the earlier blue tunnel instead
+ // Its place: the opening and the mushroom beside it stand
+ // clear of every tree (so no tree is hidden for it either), keep a normal distance from the pearls and the golden mushrooms, and stay out of the
+ // ponds and the brook. Invisible volumes keep the low plants out of the opening and the mushroom.
+ if(H.blueRoots&&g.index===0){const trees=g.trees||[],pearls=(g.portals||[]).map(q=>[q.x,q.z]),figs=(g.figures||[]).map(f=>[f.body.position.x,f.body.position.z]),pools=(g.pools||[]).map(q=>[q.x,q.z]),water=H.hydrology;let best=null;
+  for(let z=-38;z>=-70;z-=.5)for(const side of [-1,1])for(const off of [2.5,2.9,3.3,3.7]){const x=gardenPath(z)+side*off,mx=x+side*2.5,mz=z-.8;let s=9;
+   for(const t of trees)s=Math.min(s,Math.hypot(x-t.x,z-t.z)-(3.1+t.r-.18),Math.hypot(mx-t.x,mz-t.z)-(1.9+t.r),Math.hypot(x-t.x,z+2.9-t.z)-(1.3+t.r),Math.hypot(x+.6-t.x,z+1.5-t.z)-(1.2+t.r));
+   for(const [qx,qz] of pearls)s=Math.min(s,(Math.hypot(x-qx,z-qz)-8)/2,Math.hypot(mx-qx,mz-qz)-5);
+   for(const [qx,qz] of figs)s=Math.min(s,Math.hypot(x-qx,z-qz)-4,Math.hypot(mx-qx,mz-qz)-3.6);
+   for(const [qx,qz] of pools)s=Math.min(s,Math.hypot(x-qx,z-qz)-3.4,Math.hypot(mx-qx,mz-qz)-3);
+   if(water)for(const k of [-1,1])try{s=Math.min(s,Math.abs(x-water.river(z,k))-water.width(z)-1.9,Math.abs(mx-water.river(mz,k))-water.width(mz)-1.6);}catch{}
+   const score=Math.min(s,2)-Math.abs(z+50)*.015-(off-2.5)*.05;if(!best||score>best.score)best={x,z,mx,mz,score,room:s};}
+  H.blueRoots.place=best;const x=best.x,z=best.z,y=gardenHeight(x,z),body=new T.Group();body.position.set(x,y,z);body.name='Blue mycelium threshold';g.groups['08_MEMBRANES'].add(body);
+  const hold=(w,h)=>{const m=new T.Mesh(new T.CylinderGeometry(w,w,h,8),new T.MeshBasicMaterial());m.visible=false;m.position.y=h/2;return m;};body.add(hold(1.75,.5));
+  const room=new T.Group();room.name='Blue mushroom (keeps the low plants out)';room.position.set(best.mx,gardenHeight(best.mx,best.mz),best.mz);room.add(hold(1.25,2.9));g.groups['08_MEMBRANES'].add(room);
+  let nearest=0;g.nodePositions.forEach((p,i)=>{if(Math.hypot(p.x-x,p.z-z)<Math.hypot(g.nodePositions[nearest].x-x,g.nodePositions[nearest].z-z))nearest=i;});g.portals=g.portals||[];g.portals.push({x,y,z,body,node:nearest,group:0,encounter:H.blueRoots.encounter,blue:true,mush:{x:best.mx,z:best.mz}});}
  const uniforms={time:{value:0},energy:{value:0},high:{value:0}};g.branchUniforms=uniforms;
  const material=new T.ShaderMaterial({vertexColors:true,transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms,vertexShader:`varying vec3 hue;varying float depth,phase;void main(){hue=color;phase=position.x*1.3+position.z*.8+position.y*3.;vec4 mv=modelViewMatrix*vec4(position,1.);depth=-mv.z;gl_Position=projectionMatrix*mv;}`,fragmentShader:`uniform float time,energy,high;varying vec3 hue;varying float depth,phase;void main(){float gleam=pow(.5+.5*sin(phase-time*(.8+energy)),8.);float alpha=(.08+energy*.25+gleam*(.17+high*.24))*exp(-max(0.,depth)*.035);gl_FragColor=vec4(mix(hue,vec3(1.),high*.35),alpha);}`});g.groups['04_ROOTS_MYCELIUM'].add(new T.LineSegments(geo,material));
  const dg=new T.BufferGeometry();dg.setAttribute('position',new T.Float32BufferAttribute(dust,3));dg.setAttribute('color',new T.Float32BufferAttribute(dustColors,3));g.branchDust=new T.PointsMaterial({vertexColors:true,size:.025,map:g.softSporeTexture,alphaTest:.02,transparent:true,opacity:.5,blending:T.AdditiveBlending,depthWrite:false});g.groups['07_SPORES'].add(new T.Points(dg,g.branchDust));
@@ -5161,8 +5182,8 @@ function beginRootDescent(g){
  const j=H.journey,s=g.encounter,near=s.nearest;if(j.phase!=='surface'||H.session.mode==='waiting'||!near||near.distance>=4.4)return false;
  if(H.cinematic?.drone)return false;   // 26 Nov: never down into the roots while flying; land first (voice already says so)
  if(H.embodied?.active&&H.embodied.descentRequest!==near.key)return false;
- if(g.archive?.realms?.phase==='active')return false;
- if(near.chunk.root?.visible===false||(near.chunk.gardenGPU&&!['ready','failed'].includes(near.chunk.gardenGPU.phase)))return false;if(g.archive?.realms?.phase!=='garden')finishDigitalRealm(g);if(near.chunk.index!==g.activeIndex)setGardenActive(g,near.chunk.index);
+ if(g.archive?.realms?.phase==='active'&&!patternCarries())return false;
+ if(near.chunk.root?.visible===false||(near.chunk.gardenGPU&&!['ready','failed'].includes(near.chunk.gardenGPU.phase)))return false;if(g.archive?.realms?.phase!=='garden'&&!patternCarries())finishDigitalRealm(g);if(near.chunk.index!==g.activeIndex)setGardenActive(g,near.chunk.index);
  prepareRootEntrances(g,near.chunk);const e=near.chunk.rootEntrances.find(e=>e.portal===near.portal);if(!e)return false;
  e.build??=e.room?.ready?null:buildSoilRoom(g,e);j.activeEntrance=e;j.encounter=e.portal.encounter??e.portal.group;j.surfacePlayer={...g.player};j.position={x:0,z:4};j.visitEntered=false;
  s.enteredGroup=e.portal.group;s.enteredNode=e.portal.node;s.visits++;s.enterAge=H.ecology.age;s.locked=near.key;s.dwell=0;
@@ -5175,7 +5196,7 @@ function beginRootAscent(g,original=false){
  // A return must release the previous follow target before reversing or rising.
  const controller=H.embodied;if(controller){controller.route=null;controller.descentRequest=null;controller.steered=false;}
  g.auto=false;g.keys.clear();
- if(g.archive?.realms?.phase==='active')finishDigitalRealm(g);
+ if(g.archive?.realms?.phase==='active'&&!patternCarries())finishDigitalRealm(g);
  const j=H.journey;if(j.transit){j.transit.direction=j.transit.destination==='surface'?1:-1;j.transit.paused=false;journeyRefreshControls(g);return true;}
  if(j.phase!=='roots'||!j.activeEntrance)return false;
  if(!original&&H.beginLocalRootAscent)return H.beginLocalRootAscent(g);
@@ -5197,7 +5218,7 @@ function updateRootCamera(g,dt){
  if(j.transit){
   const t=j.transit,k=g.keys,forward=k.has('w')||k.has('arrowup'),back=k.has('s')||k.has('arrowdown');if(forward||back){t.direction=forward?1:-1;t.paused=false;}const drive=t.paused?0:t.direction*(H.embodied?.active?H.embodied.transitDrive:1);
   t.audio=lerp(t.audio,clamp(j.audio?.mid||0),1-Math.exp(-dt*1.4));
-  const surfacePreparing=t.localExit&&drive>0&&H.surfaceArrivalReady&&!H.surfaceArrivalReady(g,j.localExit),preparing=t.destination==='roots'&&drive>0&&j.activeEntrance?.room?.gpuReady!==true||surfacePreparing,prepareLimit=j.activeEntrance?.room?.shaftGPUReady?.55:.12;
+  let surfacePreparing=t.localExit&&drive>0&&H.surfaceArrivalReady&&!H.surfaceArrivalReady(g,j.localExit);if(surfacePreparing&&(H.ascentWaitCap??=!/[?&]ascentwait=0\b/.test(location.search))){t.prepSince??=performance.now();if(performance.now()-t.prepSince>6000)surfacePreparing=false;}const preparing=t.destination==='roots'&&drive>0&&j.activeEntrance?.room?.gpuReady!==true||surfacePreparing,prepareLimit=j.activeEntrance?.room?.shaftGPUReady?.55:.12;
   const remaining=preparing?Math.max(0,(prepareLimit-t.u)*t.length):(drive<0?t.u:1-t.u)*t.length,cruise=(t.localExit?2.8:H.session.reduced?.95:1.25)*(1+t.audio*.06),desired=drive*Math.min(cruise,Math.sqrt(2*.72*Math.max(0,remaining)));
   t.velocity=drive===0?0:t.velocity+clamp(desired-t.velocity,-dt*.72,dt*.72);
   t.u=clamp(t.u+t.velocity*dt/Math.max(1,t.length));if(preparing&&t.u>prepareLimit){t.u=prepareLimit;t.velocity=0;}g.camera.position.copy(t.curve.getPointAt(t.u));g.walking=Math.abs(t.velocity)>.02;
@@ -5321,6 +5342,10 @@ function prepareDigitalPrograms(g){
 }
 H.prepareDigitalPrograms=prepareDigitalPrograms;
 function journeyPatternActive(){return H.garden?.archive?.realms?.phase==='active';}
+/* 25 Dec: the Algorithm or Glitch filter stays on going down into the roots and coming up again (?filterdown=0 = it ends, as before),
+ and changing between the two is nearly instant instead of painted over 0.8 s (?filterswitch=slow = as before). */
+function patternCarries(){return H.patternCarries??=!(()=>{let q=location.search;try{q+='&'+parent.location.search;}catch{}return /[?&]filterdown=0\b/.test(q);})();}
+function patternSwitchTime(entering,reduced){return entering||(H.patternSlowSwitch??=(()=>{let q=location.search;try{q+='&'+parent.location.search;}catch{}return /[?&]filterswitch=slow\b/.test(q);})())?(reduced?1.1:.8):.15;}
 function journeyPatternTitle(){
  const r=H.garden.archive.realms,place=r.originPhase==='roots'?uiText(ROOT_ENCOUNTERS[r.originEncounter].no,ROOT_ENCOUNTERS[r.originEncounter].en):uiText('Hagen','The garden');
  return place+' · '+(r.side==='glitch'?uiText('Brutt rytme · Glitch','Broken rhythm · Glitch'):uiText('Gjentakelsens rytme','A repeating rhythm'));
@@ -5351,9 +5376,9 @@ function enterJourneyPattern(g,side){
   r.time=0;r.flash=0;r.buildup=0;r.lastBeat=H.inputAudio?.beatSerial||0;r.patternMix=side==='glitch'?1:0;
  }
  // Reverse from the currently displayed pattern, without restarting its clock.
- r.mixFrom=r.patternMix;r.mixTo=side==='glitch'?1:0;r.mixElapsed=0;
+ r.mixFrom=r.patternMix;r.mixTo=side==='glitch'?1:0;r.mixElapsed=0;r.mixTime=patternSwitchTime(entering,H.session.reduced);
  clearRootNarrative();r.side=side;r.phase='active';
- r.material??=createDigitalRealmMaterial();if(entering)applyRootPatternMaterials(g,r);
+ r.material??=createDigitalRealmMaterial();if(entering){applyRootPatternMaterials(g,r);r.appliedPhase=H.journey.phase;}
  g.keys.clear();g.walking=false;H.audioControls.open=false;
  r.ui.hidden=H.session.uiHidden;r.back.hidden=false;r.back.textContent=j.phase==='roots'?uiText('Tilbake til røttene','Return to roots'):uiText('Tilbake til hagen','Return to garden');
  rootStoryEvent('digital.'+side+'.'+(j.phase==='roots'?ROOT_ENCOUNTERS[j.encounter].id:'garden'));queueJourneyPatternStory(r);
@@ -5380,8 +5405,10 @@ function updateJourneyPattern(g,a,dt){
  r.time+=dt;const reduced=H.session.reduced,level=clamp(a.fastLevel||0);
  if((a.beatSerial||0)!==r.lastBeat){r.lastBeat=a.beatSerial||0;r.flash=reduced?.18:1;}
  r.flash=Math.max(0,(r.flash||0)-dt/(reduced?.8:.45));
- r.mixElapsed=Math.min((r.mixElapsed||0)+Math.max(0,dt),reduced?1.1:.8);
- const blend=THREE.MathUtils.smootherstep(r.mixElapsed,0,reduced?1.1:.8);
+ const mixTime=r.mixTime||(reduced?1.1:.8);r.mixElapsed=Math.min((r.mixElapsed||0)+Math.max(0,dt),mixTime);
+ const blend=THREE.MathUtils.smootherstep(r.mixElapsed,0,mixTime);
+ // carried through the descent: the whole scene while travelling, the living root network once in the room, the whole scene again above
+ if(patternCarries()&&r.appliedPhase!==H.journey.phase&&(H.journey.phase!=='roots'||H.journey.activeEntrance?.room?.group)){if(r.appliedPhase==='roots')restoreRootPatternMaterials(r);applyRootPatternMaterials(g,r);r.appliedPhase=H.journey.phase;}
  r.patternMix=lerp(r.mixFrom??0,r.mixTo??0,blend);
  const glitch=r.side==='glitch',u=r.material.uniforms,reveal=THREE.MathUtils.smoothstep(r.time,0,reduced?2:1.25),stress=networkStress(H.ecology);
  u.time.value=r.time*(reduced?.12:1);u.level.value=level*(reduced?.4:1);u.flash.value=r.flash;u.side.value=r.patternMix;
@@ -6329,7 +6356,7 @@ function updateFeelingRoots(g,e,a,dt){
  if(s.space>0){for(const light of room.lights)light.intensity*=1-s.space*.36;room.spot.intensity*=1-s.space*.25;}
  const j=H.journey;if(j.phase!=='roots'||journeyPatternActive()||H.poetryReader?.open||H.music?.dialog?.open)return;
  if(j.encounterTime>s.nextLine&&!H.narrative.current&&H.narrative.pending.length<2){
-  const id=ROOT_ENCOUNTERS[e.portal.encounter??e.portal.group].id,keys=e.portal.fifth?[s.rest?'feeling.remember.space':'feeling.remember.beside']:s.rest?['feeling.'+id+'.space']:e.portal.group===0?['feeling.alongside.weight']:e.portal.group===1?['feeling.attraction.gap','feeling.fissure']:e.portal.group===2?['feeling.pattern.delay','feeling.pattern.mirror']:['feeling.mavka.space'];
+  const id=ROOT_ENCOUNTERS[e.portal.encounter??e.portal.group].id,keys=e.portal.blue?[]:e.portal.fifth?[s.rest?'feeling.remember.space':'feeling.remember.beside']:s.rest?['feeling.'+id+'.space']:e.portal.group===0?['feeling.alongside.weight']:e.portal.group===1?['feeling.attraction.gap','feeling.fissure']:e.portal.group===2?['feeling.pattern.delay','feeling.pattern.mirror']:['feeling.mavka.space'];
   keys.some(key=>queueRootPassage(key,id,1));s.nextLine=j.encounterTime+28;
  }
 }
@@ -6395,7 +6422,7 @@ function updateConnectionRoots(g,e,a,dt){
   const {side,positions,uniforms}=strand;
   uniforms.glow.value=(kind===0?1.9:kind===2?2.5:kind===3?2.0:3.2)+(kind===0?s.answer:a.fastLevel||0)*.7;uniforms.presence.value=.9;uniforms.signalClock.value=s.clock*(kind===0?.2:kind===2?(side<0?.6:.31):s.rest?.45:.85);uniforms.bands.value.set(e.room.response?.bass??a.low??0,e.room.response?.mid??a.mid??0,e.room.response?.high??a.high??0);
   for(let i=0;i<=96;i++){
-   const z=start-i/96*32,gap=kind===2&&side>0?roots.replyGap:roots.gaps[i],x=rootPassageCenter(e,z)+(kind===0?(side||.24)*gap+Math.sin(z*.12+seed+side)*.13:kind===2?side*gap+Math.sin(z*(side<0?.42:.21)+seed)*.38:side*(gap+.09*Math.sin(z*.55+seed)));
+   const z=start-i/96*32,gap=(kind===2&&side>0?roots.replyGap:roots.gaps[i])-(side&&roots.pull?roots.pull(i):0),x=rootPassageCenter(e,z)+(kind===0?(side||.24)*gap+Math.sin(z*.12+seed+side)*.13:kind===2?side*gap+Math.sin(z*(side<0?.42:.21)+seed)*.38:side*(gap+.09*Math.sin(z*.55+seed)));
    const y=kind===0?.17+.025*Math.sin(z*.1+seed):kind===2?.36+.2*Math.sin(z*.33+seed+side):.34+.09*Math.sin(z*.38+side*.3),taper=Math.min(1,i/5,(96-i)/9),radius=(kind===0?.19:kind===2?.058+.023*Math.sin(z*.9+seed):.12+.025*Math.sin(z*.8))*Math.max(.025,taper);
    for(let k=0;k<=8;k++){const angle=k/8*Math.PI*2;positions.setXYZ(i*9+k,x+Math.cos(angle)*radius,y+Math.sin(angle)*radius,z);}
   }
@@ -6630,7 +6657,8 @@ function updateGardenWeather(g,a,dt){
 function finishWeatherFrame(g,a,dt){
  const fx=g.weatherFX;if(!fx)return;const w=H.weather,t=Math.min(.2,Math.max(0,dt)),depth=H.journey.depth||0,surface=1-THREE.MathUtils.smoothstep(depth,.03,.3);fx.clock+=t;
  fx.uniforms.clock.value=fx.clock*(H.session.reduced?.35:1);fx.uniforms.eye.value.copy(g.camera.position);fx.uniforms.rain.value=w.rain;fx.uniforms.fade.value=surface;
- fx.rain.visible=surface>.01&&w.rain>.002;fx.rain.geometry.setDrawRange(0,Math.floor(1200*w.rain*fx.quality)*2);
+ H.rainLook??=!/[?&]rainlook=before/.test((()=>{try{return location.search+'&'+parent.location.search;}catch{return location.search;}})());   /* 26 Dec: the newer, finer rain alone, without these lines and rings drawn over it */
+ fx.rain.visible=!(H.rainLook&&H.v33Rain)&&surface>.01&&w.rain>.002;fx.rain.geometry.setDrawRange(0,Math.floor(1200*w.rain*fx.quality)*2);
  fx.drops.visible=fx.rain.visible;fx.drops.material.opacity=w.rain*.25*surface;fx.drops.count=Math.floor(72*w.rain*fx.quality);
  // One terrain probe per tenth second; all ring transforms reuse one matrix.
  fx.probe+=t;if(fx.probe>.1){fx.floor=gardenWorldHeight(g.camera.position.x,g.camera.position.z+g.origin)+.035;fx.probe=0;}
@@ -6651,7 +6679,7 @@ function updateWeatherAmbience(g,surface){
  if(fx.ambience&&fx.ambience.context!==sound?.context){try{fx.ambience.source.stop();}catch{}fx.ambience=null;}
  if(!sound||sound.context.state==='closed')return;
  if(!fx.ambience){const c=sound.context,buffer=c.createBuffer(1,c.sampleRate*2,c.sampleRate),data=buffer.getChannelData(0);let slow=0;for(let i=0;i<data.length;i++){const noise=Math.random()*2-1;slow=(slow+noise*.025)/1.025;data[i]=noise*.25+slow*.75;}const source=c.createBufferSource(),filter=c.createBiquadFilter(),gain=c.createGain();source.buffer=buffer;source.loop=true;filter.type='lowpass';gain.gain.value=0;source.connect(filter);filter.connect(gain);gain.connect(sound.master);source.start();fx.ambience={source,filter,gain,context:c};}
- const {filter,gain,context}=fx.ambience,active=H.session.mode!=='waiting'&&!H.music?.rupture;filter.frequency.setTargetAtTime(lerp(420,4200,surface),context.currentTime,.6);gain.gain.setTargetAtTime(active?((H.weather.rain*.8+H.weather.wind*.22)*lerp(.16,1,surface)):0,context.currentTime,.7);
+ const {filter,gain,context}=fx.ambience,active=H.session.mode!=='waiting'&&!H.music?.rupture;filter.frequency.setTargetAtTime(lerp(420,4200,surface),context.currentTime,.6);gain.gain.setTargetAtTime(active?((H.weather.rain*(H.rainMood?0:.8)+H.weather.wind*.22)*lerp(.16,1,surface)):0,context.currentTime,.7);
 }
 H.updateGardenWeather=updateGardenWeather;H.refreshWeatherControls=refreshWeatherControls;H.finishWeatherFrame=finishWeatherFrame;H.requestGardenWeather=requestGardenWeather;H.normalizeGardenWeather=normalizeGardenWeather;
 
@@ -7584,7 +7612,8 @@ function setChemicalModel(fx,index){
  const p=fx.bonds.geometry.attributes.position;data.bonds.forEach(([a,b],i)=>{for(let k=0;k<2;k++){const atom=data.atoms[k?b:a];p.setXYZ(i*2+k,atom[1]*.23,atom[2]*.23,atom[3]*.23);}});p.needsUpdate=true;fx.bonds.geometry.setDrawRange(0,data.bonds.length*2);
 }
 function findChemicalEncounter(g,fx){
- const j=H.journey;if(j.phase==='surface'){
+ // 25 Dec: never while walking below in the blue mycelium, where the plants of the garden above are not there
+ const j=H.journey;if(H.blueMycelium?.inside)return null;if(j.phase==='surface'){
   let nearest=null,best=5.5;
   for(const chunk of g.chunks.values())for(let i=0;i<(chunk.belongingGrove?.specimens.length||0);i++){
    const plant=chunk.belongingGrove.specimens[i],p=plant.position,d=Math.hypot(g.player.x-p.x,g.player.z-p.z-chunk.offset);
@@ -7605,7 +7634,7 @@ function updateChemicalSignals(g,a,dt){
  if(target.root){fx.anchor.copy(entranceLocalOrigin(g,target.e));fx.anchor.x+=rootPassageCenter(target.e,target.z);fx.anchor.y+=.85;fx.anchor.z+=target.z;}
  else{fx.anchor.copy(target.plant.position);fx.anchor.y+=1.25;fx.anchor.z+=target.chunk.offset-g.origin;}
  fx.group.position.copy(fx.anchor);const detail=fx.dwell>1.6,index=(fx.firstModel+Math.floor(Math.max(0,fx.dwell-1.6)/9))%3;setChemicalModel(fx,index);
- fx.model.visible=detail;fx.model.position.set(0,.15,0);fx.model.rotation.y=H.session.reduced?0:fx.clock*.16;
+ fx.model.visible=detail;fx.model.position.set(0,.15,0);const wide=H.sensory?.presentation==='surround';fx.model.scale.setScalar(wide?.55:1);fx.model.rotation.y=H.session.reduced?0:fx.clock*.16;
  const cycle=Math.max(0,fx.dwell-1.6)%9,appearance=Math.min(1,cycle/.6,(9-cycle)/.6);
  fx.atoms.material.opacity=fx.alpha*.88*appearance;fx.bonds.material.opacity=fx.alpha*.6*appearance;
  const s=target.root?rootFeelingState(target.e):null,spread=target.root?(target.e.room.connectionRoots?.separation||.56):.55;
@@ -7626,7 +7655,8 @@ function updateChemicalSignals(g,a,dt){
  }
  fx.projected.copy(fx.anchor).project(g.camera);const front=fx.projected.z>-1&&fx.projected.z<1&&Math.abs(fx.projected.x)<1.2&&Math.abs(fx.projected.y)<1.2;fx.label.hidden=!front;
  if(front){const width=innerWidth<=650?innerWidth*.44:H.projection?.enabled?Math.min(360,innerWidth*.38):Math.min(310,innerWidth*.42),x=(fx.projected.x*.5+.5)*innerWidth+32,y=(-fx.projected.y*.5+.5)*innerHeight;
-  fx.label.style.left=Math.max(innerWidth*.52,Math.min(innerWidth-width-18,x))+'px';fx.label.style.top=(innerWidth<=650?innerHeight*.59:Math.max(24,Math.min(innerHeight*.46,y-35)))+'px';fx.label.style.opacity=String(fx.alpha);
+  if(H.sensory?.presentation==='surround'){fx.label.style.transformOrigin='100% 100%';fx.label.style.transform='scale(.6)';fx.label.style.left=(innerWidth-width-18)+'px';fx.label.style.top=Math.max(24,innerHeight-280)+'px';fx.label.style.opacity=String(fx.alpha*.9);}
+  else{fx.label.style.transform='';fx.label.style.left=Math.max(innerWidth*.52,Math.min(innerWidth-width-18,x))+'px';fx.label.style.top=(innerWidth<=650?innerHeight*.59:Math.max(24,Math.min(innerHeight*.46,y-35)))+'px';fx.label.style.opacity=String(fx.alpha);}
  }
  // Narrative additions enter only into an actual quiet gap and use existing memory.
  if(detail&&front&&fx.dwell>3)rootStoryEvent('chemistry.discovered.'+fx.encounterId+'.'+ROOT_CHEMICALS[index].id);
@@ -8878,7 +8908,9 @@ function clearOpenStones(m,underground){
 }
 function mirrorUnderground(){return ['descending','roots','ascending'].includes(H.journey?.phase);}
 function mirrorAhead(g,distance,lateral){const p=g.player;return {x:p.x-Math.sin(p.yaw)*distance+Math.cos(p.yaw)*lateral,z:p.z-Math.cos(p.yaw)*distance-Math.sin(p.yaw)*lateral};}
-function mirrorSeedSurface(g,x,z,kind,amount){const m=H.rootMirror;m.sim.seed(x,gardenWorldHeight(x,z),z,kind,amount);m.seeded++;}
+// no roots rise above the ground any more; ?surfaceroots=1 = as before
+const MIRROR_SURFACE=/[?&]surfaceroots=1\b/.test(location.search+'&'+(()=>{try{return parent.location.search;}catch{return '';}})());
+function mirrorSeedSurface(g,x,z,kind,amount){if(!MIRROR_SURFACE)return;const m=H.rootMirror;m.sim.seed(x,gardenWorldHeight(x,z),z,kind,amount);m.seeded++;}
 // Below ground the same rule arrives from above: roots come down through the ceiling.
 function mirrorSeedCeiling(g,kind,amount){
  const m=H.rootMirror,cam=g.camera,f=m.tmp.forward;cam.getWorldDirection(f);f.y=0;if(f.lengthSq()<1e-4)f.set(0,0,-1);f.normalize();
@@ -10045,7 +10077,8 @@ function updateDreamingRoot(g,a,dt){
  if(d.phase===2&&!d.holding&&d.lastRelease&&idle>15000)dreamSetPhase(3);
  if(d.phase===3&&d.autoN<8&&Date.now()-d.lastAuto>5500&&H.journey.phase!=='descending'&&H.journey.phase!=='ascending'){d.lastAuto=Date.now();d.autoN++;const fr=dreamMostFrequent(),p=dreamPoint(g,fr,3+Math.random()*3);
   dreamSeed(g,p.x,p.z,'dream.auto',1.2);bloomVortex(p.x,dreamGround(p.x,p.z),p.z,{count:90,radius:.4,rise:.7,life:2.4,color:'silver',swirl:.2,size:12});
-  dreamShow({obs:['ingen berøring','no touch'],inf:['systemets egen regel','the system’s own rule'],conf:'1.00',line:['Roten vokser videre etter mønsteret du etterlot.','The root grows on by the pattern you left.'],counter:null},true,[p.x,dreamGround(p.x,p.z)+1.3,p.z]);}
+  // its line is shown once in a visit; after that the root grows on without words
+  if(!d.autoSaid){d.autoSaid=true;dreamShow({obs:['ingen berøring','no touch'],inf:['systemets egen regel','the system’s own rule'],conf:'1.00',line:['Roten vokser videre etter mønsteret du etterlot.','The root grows on by the pattern you left.'],counter:null},true,[p.x,dreamGround(p.x,p.z)+1.3,p.z]);}}
 }
 H.updateDreamingRoot=updateDreamingRoot;
 
@@ -10600,6 +10633,7 @@ const HAGEN_VOICE_PHRASES={
   turnLeft:['left','turn left','turn to the left'],turnRight:['right','turn right','turn to the right'],around:['turn around','turn round','turn back','reverse','reverse direction','change direction'],lookBehind:['look behind','look behind me','look behind you','look back','look backwards','look backward','look over my shoulder'],
   chooseLeft:['choose left','take the left path'],chooseRight:['choose right','take the right path'],space:['give space','let go','give it space','more space'],close:['come closer','move closer'],
   algorithm:['stay with the pattern','follow the pattern','algorithm'],glitch:['break the pattern','follow the uneven root','glitch'],
+  vr:['v r','vr','virtual reality','three sixty','surround','surround view'],fullscreen:['full screen','fullscreen','whole screen'],rainDown:['quieter rain','softer rain','less rain','quiet rain'],rainUp:['louder rain','more rain'],
   help:['help','what can i say','how do i move','show commands'],moreHelp:['more help','more commands','other commands','accessibility help'],hideHelp:['hide help','close help','hide commands'],
   reducedMotion:['reduce motion','reduced motion','less motion','less movement'],fullMotion:['full motion','normal motion','restore motion'],
   textOn:['show text','text on','show narration'],textOff:['hide text','text off','hide narration'],
@@ -10754,6 +10788,19 @@ async function startEmbodiedVoice(){
   b.voiceState='ready';return true;
  }catch(error){b.voiceError=error?.message||String(error);stopEmbodiedVoice();b.voiceState='unavailable';return false;}
 }
+(()=>{let q=location.search;try{q+='&'+parent.location.search;}catch{}if(!/[?&]voicedebug=1\b/.test(q))return;
+ const box=document.createElement('pre');box.id='hagen-voice-debug';box.style.cssText='position:fixed;left:6px;top:6px;z-index:2147483647;margin:0;max-width:94vw;white-space:pre-wrap;font:11px/1.35 ui-monospace,monospace;color:#cfe;background:rgba(0,0,0,.72);padding:6px 8px;border-radius:6px;pointer-events:none';
+ const started=performance.now(),events=[];const note=t=>{events.push(((performance.now()-started)/1000).toFixed(1)+'s '+t);if(events.length>6)events.shift();};
+ addEventListener('error',e=>note('error: '+String(e.message||e.error).slice(0,90)));addEventListener('unhandledrejection',e=>note('rejected: '+String(e.reason?.message||e.reason).slice(0,90)));
+ const tick=()=>{if(!box.isConnected&&document.body)document.body.appendChild(box);const b=embodied,v=b.voice||{},A=H.audio||{},ctx=A.context;
+  const gl=H.garden?.renderer?.getContext?.(),lost=gl?.isContextLost?.();
+  box.textContent=['voice debug','secure '+isSecureContext+' · mic api '+!!navigator.mediaDevices?.getUserMedia+' · worklet '+!!(ctx&&ctx.audioWorklet),
+   'audio '+(A.ready?A.kind:'not ready')+' · context '+(ctx?.state||'-')+' '+(ctx?.sampleRate||''),'device '+(H.deviceAccess?.problem||'ok'),
+   'embodied '+(b.state||'-')+' active '+!!b.active+' · voice '+(b.voiceState||'-'),'model '+(v.model?(v.model.ready?'ready':'loading'):'none')+' · samples '+(v.processedSamples||0)+' · last chunk '+(v.lastChunkAt?((performance.now()-v.lastChunkAt)/1000).toFixed(1)+'s ago':'never'),
+   'voice error: '+(b.voiceError||'none'),'graphics '+(gl?(lost?'LOST':'ok'):'-')+' · memory '+(performance.memory?Math.round(performance.memory.usedJSHeapSize/1048576)+' MB':'n/a'),...events].join('\n');};
+ setInterval(tick,500);
+ const watch=()=>{const c=H.garden?.renderer?.domElement;if(!c){setTimeout(watch,1000);return;}c.addEventListener('webglcontextlost',()=>note('graphics context lost'));c.addEventListener('webglcontextrestored',()=>note('graphics restored'));};watch();
+})();
 function stopEmbodiedVoice(){const v=embodied.voice;
  try{v.source?.disconnect(v.capture);}catch{}try{v.capture?.disconnect();}catch{}v.capture?.port.close();v.recognizer?.remove();v.model?.terminate();
  if(v.model&&!v.model.ready)v.model.worker?.terminate();
@@ -10801,7 +10848,7 @@ function executeEmbodiedCommand(command){
   b.voiceDrive=speed;b.direction=direction;if(speed>0){b.pace=b.resumePace=speed;b.resumeDirection=direction;}if(j.transit){j.transit.direction=direction;j.transit.paused=speed===0;}};
  const manual=()=>{b.route=null;b.descentRequest=null;b.stopAfterAscent=false;b.nextAfterAscent=false;};
  const turn=angle=>{manual();b.heading+=angle;b.lookYaw=b.heading;b.steered=true;};
- if((command==='next'||command==='follow'||command==='enterRoots')&&g.archive?.realms?.phase==='active')finishDigitalRealm(g);
+ if((command==='next'||command==='follow'||command==='enterRoots')&&g.archive?.realms?.phase==='active'&&!patternCarries())finishDigitalRealm(g);
  const replies={walk:'This way, at your pace.',resume:'Continuing at your chosen pace.',stop:'We can stay here.',return:'The roots carry a way back.',grow:'Your voice reaches the soil.',space:'There is room between us.',close:'A little nearer.',body:'The path follows your steps again.',around:'You can change direction.',turnLeft:'Turning left.',turnRight:'Turning right.',reducedMotion:'Reduced motion.',fullMotion:'Full motion.',textOn:'Narration visible.',textOff:'Narration hidden.'};
  if(command==='stop'){if(b.speed>.05){b.resumePace=b.voiceDrive||b.speed;b.resumeDirection=b.direction;}drive(0);b.speed=0;b.transitDrive=0;g.speed=0;g.auto=false;}
 
@@ -10840,7 +10887,7 @@ function executeEmbodiedCommand(command){
  else if(returningFromAirborneView(command))return H.patternAccess.leave();
  else if(command==='return'||command==='next'&&j.phase!=='surface'){
   manual();b.steered=false;
-  if(g.archive?.realms?.phase==='active')finishDigitalRealm(g);
+  if(g.archive?.realms?.phase==='active'&&!patternCarries())finishDigitalRealm(g);
   if(H.poetryReader?.open)H.poetryReader.close?.();
   if(j.phase==='roots'){beginRootAscent(g);drive(.9,1);b.stopAfterAscent=true;b.nextAfterAscent=command==='next';}
   else if(j.transit){drive(.9,j.transit.destination==='surface'?1:-1);b.stopAfterAscent=true;}
@@ -10871,6 +10918,16 @@ function executeEmbodiedCommand(command){
  }
  else if(command==='space'||command==='close'){
   if(j.phase!=='roots'){embodiedSay('Follow a root below to meet the connection.');return false;}H.setRootSpace?.(command==='space');
+ }
+ else if(command==='vr'){
+  // 25 Dec: "VR" turns the 360 view on, and off again; Algorithm and Glitch keep it (the four views are drawn in the filters too)
+  const on=H.sensory?.presentation!=='surround';H.sensory?.setPresentation(on?'surround':'perspective');
+  const sel=document.querySelector('[data-presentation]');if(sel)sel.value=on?'surround':'perspective';embodiedSay(on?'360 view.':'Back to walking and looking around.');
+ }
+ else if(command==='fullscreen'){try{hagenToggleFullscreen()?.catch?.(()=>embodiedSay('Press F for full screen.'));}catch{}}
+ else if(command==='rainDown'||command==='rainUp'){
+  // 26 Dec: in walking by voice the settings are hidden, so the rain and wind can be turned down or up by voice
+  const W=H.v46WeatherSound;if(W&&H.setWeatherVolume){const v=H.setWeatherVolume(W.user+(command==='rainUp'?.25:-.25));embodiedSay(v<=0?'The rain is silent.':command==='rainUp'?'The rain is louder.':'The rain is quieter.');}
  }
  else if(command==='algorithm'||command==='glitch'){
   if(j.encounter===2&&j.phase==='roots')chooseRootPattern(command==='algorithm'?'remain':'return');
@@ -17724,10 +17781,12 @@ H.PlantMeshoptDecoder=MeshoptDecoder;
  if(!H.quickGarden||new URLSearchParams(location.search).get('projection')==='lights')return;
  const T=THREE,done=new WeakSet();
  const river=(z,side)=>gardenWorldPath(z)+side*(8.5+Math.sin(z*.047+side)*1.05+Math.sin(z*.109)*.38+Math.sin(z*.237+side)*.16);
+ const SOFT_BANK=(()=>{let q=location.search;try{q+='&'+parent.location.search;}catch{}return !/[?&]brookbank=0\b/.test(q);})();
  const width=z=>.62+.17*Math.sin(z*.083)+.09*Math.sin(z*.21)+.04*Math.sin(z*.67);
  const cut=(x,z)=>{
   const d=Math.min(Math.abs(x-river(z,-1)),Math.abs(x-river(z,1))),w=width(z);
-  return .43*(1-T.MathUtils.smoothstep(d,0,w*1.45));
+  // 21 Dec: gentler banks, so snow and soil run down into the brook instead of a dark wall; ?brookbank=0 = as before
+  return .43*(1-T.MathUtils.smoothstep(d,0,w*(SOFT_BANK?2.6:1.45)));
  };
  const baseHeight=(x,z)=>gardenWorldHeight(x,z)+cut(x,z);
  // The build binds this cut into the original height function, including its
@@ -18190,8 +18249,9 @@ H.PlantMeshoptDecoder=MeshoptDecoder;
   const contactMap=new T.CanvasTexture(stamp),contactMaterial=new T.MeshBasicMaterial({map:contactMap,transparent:true,depthWrite:false,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1});
   const footprints=[];
   const lush=!/[?&]lushveg=0\b/.test(location.search+'&'+(()=>{try{return parent.location.search;}catch{return '';}})());   /* 13 Dec: richer winter undergrowth, same assets and clearance rules; ?lushveg=0 = as before */
-  const specs={fern_02:{count:lush?720:420,min:.85,range:1.25},rock_moss_set_01:{count:lush?30:18,min:.35,range:.7},moss_01:{count:lush?2300:1500,min:.18,range:.42}};  // V47RC2 M1
-  const mossClear=(x,z)=>{const az=z+chunk.offset,water=H.hydrology;return Math.abs(x-path(z))>.9&&!(chunk.rootEntrances||[]).some(e=>Math.hypot(x-e.x,z-e.z)<2.1)&&!(chunk.pools||[]).some(p=>Math.hypot((x-p.x)/1.5,z-p.z)<2.5)&&(!water||![-1,1].some(side=>Math.abs(x-water.river(az,side))<water.width(az)+.3));};
+  const floor=!!(H.v60Floor??=!(()=>{try{return /[?&]floor=0\b/.test(location.search+'&'+parent.location.search);}catch{return /[?&]floor=0\b/.test(location.search);}})()),phoneFloor=H.phonePictures?.on?.5:1,floorFerns=floor?Math.round(170*phoneFloor):0,floorMoss=floor?Math.round(900*phoneFloor):0;  // 25 Dec: the living floor in the middle
+  const specs={fern_02:{count:(lush?720:420)+floorFerns,min:.85,range:1.25},rock_moss_set_01:{count:lush?30:18,min:.35,range:.7},moss_01:{count:(lush?2300:1500)+floorMoss,min:.18,range:.42}};  // V47RC2 M1
+  const mossClear=(x,z,middle=false)=>{const az=z+chunk.offset,water=H.hydrology;return Math.abs(x-path(z))>(middle?.3:.9)&&!(chunk.rootEntrances||[]).some(e=>Math.hypot(x-e.x,z-e.z)<2.1)&&!(chunk.pools||[]).some(p=>Math.hypot((x-p.x)/1.5,z-p.z)<2.5)&&(!water||![-1,1].some(side=>Math.abs(x-water.river(az,side))<water.width(az)+.3));};
   const patches=Array.from({length:48},(_,i)=>{const z=2-random()*80;return {x:path(z)+(i%2?1:-1)*(1.35+random()*4),z};});
   let slice=performance.now();
   for(const name of assets){
@@ -18201,14 +18261,17 @@ H.PlantMeshoptDecoder=MeshoptDecoder;
     mesh.name='Near-field '+name+' '+variant;if(name==='moss_01'&&!(()=>{try{return /[?&]snowbodies=0\b/.test(location.search+'&'+parent.location.search);}catch{return /[?&]snowbodies=0\b/.test(location.search);}})())mesh.material.userData.gardenSnowK??={value:2};mesh.receiveShadow=true;mesh.castShadow=name!=='moss_01';
     for(let i=0;i<count;i++){
      const n=i*variants.length+variant;
-     const plantScale=spec.min+random()*spec.range,pad=plantScale*(name==='fern_02'?.52:name==='moss_01'?.22:.5);
+     // 25 Dec: the last instances of moss and fern are the living floor: low moss across the middle, small ferns at its edges
+     const middle=floor&&(name==='moss_01'?n>=spec.count-floorMoss:name==='fern_02'?n>=spec.count-floorFerns:false);
+     const plantScale=middle?(name==='fern_02'?.4+random()*.4:.14+random()*.26):spec.min+random()*spec.range,pad=plantScale*(name==='fern_02'?.52:name==='moss_01'?.22:.5);
      let z=2-random()*80,x=path(z)+(n%2?1:-1)*(1.25+Math.pow(random(),1.8)*7.5);
      if(name==='moss_01'){const trees=chunk.trees||[],rocks=footprints.filter(f=>f.size<1),pick=random();  // V47RC2 M1: where moss grows
       if(pick<.42&&trees.length){const t=trees[n%trees.length],a=random()*6.283,d=(t.r||.3)+.03+Math.pow(random(),1.6)*.95;x=t.x+Math.cos(a)*d;z=t.z+Math.sin(a)*d;}
       else if(pick<.6&&rocks.length){const r=rocks[n%rocks.length],a=random()*6.283,d=.15+random()*.7;x=r.x+Math.cos(a)*d;z=r.z+Math.sin(a)*d;}
       else{const patch=patches[n%patches.length];z=patch.z+(random()-.5)*2.2;x=patch.x+(random()-.5)*2.2;}}
-     const ok=()=>name==='moss_01'?mossClear(x,z):clear(x,z,pad,name==='fern_02');
-     for(let retry=0;!ok()&&retry<160;retry++){z=2-random()*80;x=path(z)+(n%2?1:-1)*(1.8+random()*13);}
+     const spot=()=>{z=2-random()*80;x=name==='fern_02'?path(z)+(n%2?1:-1)*(.95+random()*1.1):path(z)+(random()-.5)*3.6;};if(middle)spot();
+     const ok=()=>name==='moss_01'?mossClear(x,z,middle):clear(x,z,pad,name==='fern_02');
+     for(let retry=0;!ok()&&retry<160;retry++){if(middle&&retry<40){spot();continue;}z=2-random()*80;x=path(z)+(n%2?1:-1)*(1.8+random()*13);}
      const fits=ok();if(fits&&name==='fern_02')occupied.push({x,z,r:pad});
      pose.position.set(x,gardenWorldHeight(x,z+chunk.offset)+.015,z);if(name!=='moss_01')footprints.push({x,z,y:pose.position.y,size:name==='fern_02'?1.15:.85});
      pose.rotation.set((random()-.5)*.08,random()*Math.PI*2,(random()-.5)*.08);pose.scale.setScalar(fits?plantScale:0);pose.updateMatrix();mesh.setMatrixAt(i,pose.matrix);
@@ -18223,8 +18286,10 @@ H.PlantMeshoptDecoder=MeshoptDecoder;
    for(const t of (chunk.trees||[])){const k=4+Math.floor(random()*4);for(let j=0;j<k;j++){const a=random()*6.283,d=(t.r||.3)+.05+random()*.35;addC(t.x+Math.cos(a)*d,t.z+Math.sin(a)*d,.28+random()*.5);}}
    for(const r of footprints.filter(f=>f.size<1))for(let j=0;j<3;j++){const a=random()*6.283,d=.2+random()*.5;addC(r.x+Math.cos(a)*d,r.z+Math.sin(a)*d,.22+random()*.4);}
    for(const pt of patches){const k=3+Math.floor(random()*4);for(let j=0;j<k;j++)addC(pt.x+(random()-.5)*2.4,pt.z+(random()-.5)*2.4,.25+random()*.55);}
+   // 25 Dec: low, flat cushions scattered across the middle (marked flat; ?floor=0 = none)
+   if(floor)for(let j=0,k=Math.round(150*phoneFloor);j<k;j++){const z=2-random()*80,x=path(z)+(random()-.5)*3.6,s=.16+random()*.34;if(mossClear(x,z,true))cush.push([x,z,s,true]);}
    const cm=new T.InstancedMesh(mossGeo,mossMat,Math.max(1,cush.length));cm.name='V47RC2 moss cushions';cm.receiveShadow=true;cm.castShadow=false;
-   cush.forEach(([x,z,s],i)=>{pose.position.set(x,gardenWorldHeight(x,z+chunk.offset)-.01,z);pose.rotation.set(0,random()*6.283,0);pose.scale.set(s*(.8+random()*.5),s*(.7+random()*.6),s*(.8+random()*.5));pose.updateMatrix();cm.setMatrixAt(i,pose.matrix);});
+   cush.forEach(([x,z,s,flat],i)=>{pose.position.set(x,gardenWorldHeight(x,z+chunk.offset)-.01,z);pose.rotation.set(0,random()*6.283,0);pose.scale.set(s*(.8+random()*.5),s*(.7+random()*.6)*(flat?.45:1),s*(.8+random()*.5));pose.updateMatrix();cm.setMatrixAt(i,pose.matrix);});
    if(!cush.length)cm.count=0;cm.computeBoundingSphere();root.add(cm);q.mossCushions=(q.mossCushions||0)+cush.length;}
 
 
@@ -18569,6 +18634,9 @@ H.PlantMeshoptDecoder=MeshoptDecoder;
   for(const portal of [...(chunk.portals||[]),...(chunk.figures||[])])if(portal.body){portal.body.getWorldPosition(probe);chunk.root.worldToLocal(probe);keepOut.push([probe.x,probe.z]);}
   chunk.trees.forEach((t,i)=>{const r=t.r-.18;if(keepOut.some(([x,z])=>Math.hypot(t.x-x,t.z-z)<2.8+r)){pose.scale.set(0,0,0);pose.updateMatrix();trunks.setMatrixAt(i,pose.matrix);return;}pose.position.set(t.x,gardenWorldHeight(t.x,t.z+chunk.offset)-.15,t.z);pose.rotation.set(0,random()*6.28,0);pose.scale.set(r*2.1,20+random()*8,r*2.1);pose.updateMatrix();trunks.setMatrixAt(i,pose.matrix);});
   trunks.computeBoundingSphere();trunks.castShadow=trunks.receiveShadow=true;root.add(trunks);
+  // 26 Dec: two young firs stood in the first stretch of the way down, so
+  // their trunks crossed the view. Firs and nettles keep out of that stretch too (trees are not touched).
+  for(const p of chunk.portals||[])if(p.blue)keepOut.push([p.x,p.z+2.9],[p.x+.6,p.z+1.5]);
   const path=z=>gardenWorldPath(z+chunk.offset),tipProbe=new T.Vector3();H.clearance?.refresh(g);
   const clear=(x,z)=>(!H.hydrology||![-1,1].some(side=>Math.abs(x-H.hydrology.river(z+chunk.offset,side))<H.hydrology.width(z+chunk.offset)+.4))&&!keepOut.some(([kx,kz])=>Math.hypot(x-kx,z-kz)<2.6)&&!(chunk.rootEntrances||[]).some(e=>Math.hypot(x-e.x,z-e.z)<2.2)&&!(chunk.pools||[]).some(p=>Math.hypot((x-p.x)/1.5,z-p.z)<2.6)&&!chunk.trees.some(t=>Math.hypot(x-t.x,z-t.z)<t.r+.6);
   for(const [name,spec]of Object.entries(specs)){
@@ -20005,7 +20073,8 @@ H.PlantMeshoptDecoder=MeshoptDecoder;
   H.embodied.pace=s.pace;H.embodied.resumePace=s.pace;
   const nativeRender=g.renderer.render;
   g.renderer.render=function(scene,camera){
-   if(s.presentation!=='surround'||scene!==g.scene||g.archive?.realms?.phase==='active')return nativeRender.call(this,scene,camera);
+   // 21 Dec: the four views also in Algorithm and Glitch; ?surroundfilter=0 = one view there, as before
+   if(s.presentation!=='surround'||scene!==g.scene||g.archive?.realms?.phase==='active'&&!(s.surroundFilters??=(()=>{let q=location.search;try{q+='&'+parent.location.search;}catch{}return !/[?&]surroundfilter=0\b/.test(q);})()))return nativeRender.call(this,scene,camera);
    const viewport=this.getViewport(new THREE.Vector4()),rotation=camera.rotation.clone(),aspect=camera.aspect,fov=camera.fov,autoClear=this.autoClear;
    const target=this.getRenderTarget(),targetViewport=target?.viewport.clone(),targetScissor=target?.scissor.clone(),targetScissorTest=target?.scissorTest,scissor=this.getScissor(new THREE.Vector4()),scissorTest=this.getScissorTest();
    const side=viewport.z/4,bottom=viewport.y+(viewport.w-side)/2;
@@ -20607,19 +20676,27 @@ H.PlantMeshoptDecoder=MeshoptDecoder;
 // The microphone's existing audio context supplies the rate; priming sends silence only.
 (()=>{
  if(new URLSearchParams(location.search).get('projection')==='lights')return;
- const R=H.voiceWarmup={state:'idle',used:false,usedRecognizer:false,models:0,recognizers:0};let task,cached,NativeModel;
+ const R=H.voiceWarmup={state:'idle',used:false,usedRecognizer:false,models:0,recognizers:0};let task,cached,NativeModel,early=null;
+ // 25 Dec (her iPhone): the model loaded only once the microphone was live, which on iPhones is inside the garden; unpacking it on top of the
+ // finished garden lost the graphics and the page restarted. The model needs no microphone, so it can load during the film, before the garden
+ // is built on phones. ?voiceearly=0 = only with the microphone, as before
+ H.preloadVoiceModel=()=>{if(early||(()=>{let q=location.search;try{q+='&'+parent.location.search;}catch{}return /[?&]voiceearly=0\b/.test(q);})())return early;R.earlyAt=performance.now();early=(async()=>{
+  if(!window.Vosk)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=embodiedAsset('vosk.js');script.onload=resolve;script.onerror=()=>reject(Error('Local voice library unavailable'));document.head.append(script);});
+  if(H.disposed)return null;NativeModel??=Vosk.Model;const model=new NativeModel(embodiedAsset('voice-model.tar.gz'),-1);R.models++;
+  await new Promise((resolve,reject)=>{model.on('load',m=>m.result?resolve():reject(Error('Local model failed')));model.on('error',m=>reject(Error(m.error||'Local model failed')));});
+  R.earlyReadyAt=performance.now();return model;})().catch(error=>{R.earlyError=String(error);return null;});return early;};
  H.warmLocalVoice=()=>{
   if(task&&(cached||!R.used||H.embodied?.voiceState==='ready'))return task;
   if(!H.audio?.context||!H.audio.ready)return Promise.resolve();
   R.state='loading';R.used=false;R.usedRecognizer=false;R.requestedAt=performance.now();
   task=(async()=>{
    if(!window.Vosk)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=embodiedAsset('vosk.js');script.onload=resolve;script.onerror=()=>reject(Error('Local voice library unavailable'));document.head.append(script);});
-   if(H.disposed)return;NativeModel??=Vosk.Model;
-   const url=embodiedAsset('voice-model.tar.gz'),model=new NativeModel(url,-1),on=model.on.bind(model),entry={model,url,loaded:false,rate:H.audio.context.sampleRate,grammar:hagenVoiceGrammar(),recognizer:null};R.models++;cached=entry;
+   if(H.disposed)return;NativeModel??=Vosk.Model;const ready=early?await early:null;early=null;
+   const url=embodiedAsset('voice-model.tar.gz'),model=ready||new NativeModel(url,-1),on=model.on.bind(model),entry={model,url,loaded:!!ready,rate:H.audio.context.sampleRate,grammar:hagenVoiceGrammar(),recognizer:null};if(!ready)R.models++;cached=entry;
    function SharedModel(modelURL,...args){if(cached&&modelURL===cached.url){const result=cached.model;cached=null;R.used=true;R.acquiredAt=performance.now();return result;}return new NativeModel(modelURL,...args);}
    SharedModel.prototype=NativeModel.prototype;Vosk.Model=SharedModel;
    model.on=(type,callback)=>{on(type,callback);if(type==='load'&&entry.loaded)queueMicrotask(()=>callback({result:true}));};
-   await new Promise((resolve,reject)=>{on('load',message=>{if(message.result){entry.loaded=true;resolve();}else reject(Error('Local model failed'));});on('error',message=>reject(Error(message.error||'Local model failed')));});
+   if(!entry.loaded)await new Promise((resolve,reject)=>{on('load',message=>{if(message.result){entry.loaded=true;resolve();}else reject(Error('Local model failed'));});on('error',message=>reject(Error(message.error||'Local model failed')));});
    if(H.disposed)return;R.modelReadyAt=performance.now();const Recognizer=model.KaldiRecognizer,recognizer=new Recognizer(entry.rate,entry.grammar);entry.recognizer=recognizer;R.recognizers++;
    // The SDK constructor returns before the worker builds its grammar. A silent
    // response proves that construction finished before native capture starts.
@@ -22050,7 +22127,7 @@ window.HagenTitleArt=()=>"<svg class=\"filaments\" viewBox=\"0 0 1000 440\" role
  function prepareSurface(g,chunk){
   if(!chunk||chunk.gardenGPU&&!['ready','failed'].includes(chunk.gardenGPU.phase))return false;
   const planted=!H.quickGarden||chunk.root.children.some(o=>o.name==='Scanned night undergrowth'&&o.userData.plantingComplete)&&(H.realTrees?.errors?.length||chunk.root.children.some(o=>o.name==='Real trees and undergrowth'));
-  if(!planted)return false;if(g.archive?.realms?.phase==='active')return false;
+  if(!planted)return false;if(g.archive?.realms?.phase==='active')return !!H.patternCarries;
   const now=performance.now();if(now>=lightScanAt){cachedLightCount=0;g.scene.traverseVisible(o=>{if(o.isLight)cachedLightCount++;});lightScanAt=now+500;}const key=cachedLightCount+':'+chunk.root.children.length;
   let state=surfacePrograms.get(chunk);if(state?.key===key)return state.ready;
   state={key,ready:false};surfacePrograms.set(chunk,state);R.prepResets=(R.prepResets||0)+1;(R.prepKeys??=[]).push(key);if(R.prepKeys.length>40)R.prepKeys.shift();if(R.current)R.current.resets=(R.current.resets||0)+1;
@@ -22201,6 +22278,8 @@ window.HagenTitleArt=()=>"<svg class=\"filaments\" viewBox=\"0 0 1000 440\" role
   // 7 Dec 2026: the eight original acts, in their order, with the archive's own typography (same line() as every text above).
   const originalActs=node('details','',archive);originalActs.id='hagen-original-acts';node('summary',uiText('Hagens åtte akter','The eight acts of Hagen'),originalActs);
   for(const act of HAGEN_ORIGINAL_ACTS){node('h3',uiText(act.no||'',act.en||''),originalActs);for(const item of act.lines||[])line(item.line,originalActs);}
+  if(H.gardenPoems){const all=node('details','',archive);all.id='hagen-new-poems';node('summary',uiText('Nye dikt','New poems'),all);
+   for(const p of H.gardenPoems.poems){node('h3',p.title,all).lang='en';for(const [i,it] of p.items.entries()){const cue=p.id==='two-lights-inside-the-root'&&{a:'One light:',b:'The other:',ab:p.who[i-1]==='ab'?'':'When the lights approach:'}[p.who[i]];if(cue)node('p',cue,all).lang='en';const two=it.line[0]!==it.line[1],nn=two&&uiText('nn','en')==='nn',el=node('p',it.line[nn?0:1],all);el.lang=nn?'nn':'en';el.style.whiteSpace='pre-line';}}}
  }
  let readerReady=false;
  const previous=H.updateNaturalRealm;
@@ -22278,7 +22357,7 @@ globalThis.HagenTraceStore={create({storage,key='hagen-private-traces-v1',now=()
  ROOT_PASSAGES['trace.return']=rootLine('Sporet ditt er fortsatt her.','Your trace is still here.');
  ROOT_PASSAGES['trace.support']=rootLine('Lys når et annet spor gjennom jorden. Ingen av dem skylder noe.','Light reaches another trace through the soil. Neither becomes a debt.');
  const say=key=>queueRootPassage(key,rootStoryScope(),2);
- R.explain=mode=>{if(!modes[mode])return '';return H.journey.phase==='roots'?uiText(...modes[mode][H.journey.encounter]):mode==='algorithm'?'A pattern can hold your trace. Can it hold what it meant?':'Something remains outside the pattern.';};
+ R.explain=mode=>{if(!modes[mode])return '';/* 26 Dec: the blue room (sixth) has no line of its own here; it used to throw every frame and stop Hagen under Algorithm or Glitch */const here=H.journey.phase==='roots'&&modes[mode][H.journey.encounter];return here?uiText(...here):mode==='algorithm'?'A pattern can hold your trace. Can it hold what it meant?':'Something remains outside the pattern.';};
  const position=()=>{
   const j=H.journey;if(j.phase!=='roots'||!j.activeEntrance)throw Error('Descend into a root to leave a trace.');
   const z=j.position.z-1.2,limit=H.rootPassageLimit?.(j.activeEntrance,z)||{x:0,width:3.7};
@@ -23614,7 +23693,7 @@ globalThis.HagenListeningModel={create(storage,seed,now=()=>Date.now()){
   button.title='Slow automatic surface journey; press Escape or use the controls to stop';button.onclick=()=>(C.active||H.v33RootGlide)?C.stop('Stopped'):C.start();tools.prepend(button);
   flyButton=document.createElement('button');flyButton.type='button';flyButton.textContent='Fly';flyButton.setAttribute('aria-pressed','false');flyButton.title='Rise into an aerial view above the surface garden';flyButton.onclick=()=>{H.gardenPause?.setPaused(false);C.fly();};
   landButton=document.createElement('button');landButton.type='button';landButton.textContent='Land';landButton.title='Land smoothly in the garden';landButton.disabled=true;landButton.onclick=()=>{H.gardenPause?.setPaused(false);C.land();};tools.append(flyButton,landButton);
-  status=document.createElement('span');status.id='hagen-cinematic-status';status.setAttribute('role','status');status.style.cssText="position:fixed;right:18px;top:18px;z-index:2147482990;color:#e5e9dd;background:#071419dd;padding:8px 12px;font:16px 'Cormorant Garamond',HagenReading,serif;pointer-events:none;max-width:22em";status.hidden=true;document.body.appendChild(status);
+  status=document.createElement('span');status.id='hagen-cinematic-status';status.setAttribute('role','status');status.style.cssText="position:fixed;left:50%;transform:translateX(-50%);top:18px;z-index:2147482990;color:#e5e9dd;background:#071419dd;padding:8px 12px;font:16px 'Cormorant Garamond',HagenReading,serif;pointer-events:none;max-width:22em";status.hidden=true;document.body.appendChild(status);
  }
  // The height of the camera above sea level at (x, z) as the lift below will make it: standing eye height, the shot's height, or the 20 m aerial view, blended as the camera rises and lands.
  C.flightEye=(x,z)=>{const drone=T.MathUtils.smoothstep(C.droneBlend,0,1);return gardenWorldHeight(x,z)+1.63+(height-1.63)*(1-drone)+(20-1.63)*drone;};
@@ -24579,7 +24658,7 @@ float stemNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mi
  function mount(){const tools=document.querySelector('#hagen-bar .tools');if(!tools||button)return;button=document.createElement('button');button.type='button';button.textContent='Huldreblom';button.onclick=open;tools.append(button);dialog=document.createElement('dialog');dialog.id='hagen-huldreblom';dialog.setAttribute('aria-labelledby','huldreblom-title');dialog.style.cssText='max-width:min(35em,90vw);max-height:85vh;overflow:auto;background:#101b15;color:#e1e8d8;border:1px solid #80917d;padding:24px;font:21px/1.45 HagenReading,serif';document.body.append(dialog);}
  const execute=executeEmbodiedCommand;executeEmbodiedCommand=function(command,...args){const result=execute.call(this,command,...args);if(result&&R.near){if(command==='space')R.intent='space';else if(command==='stop'||command==='close')R.intent='attend';else if(['walk','run','resume'].includes(command))R.intent='continue';}return result;};
  const previous=H.updateNaturalRealm;H.updateNaturalRealm=(g,a,dt)=>{previous?.(g,a,dt);if(disposed)return;mount();const surface=H.journey.phase==='surface',active=surface&&g.archive?.realms?.phase!=='active';for(const [c,p]of patches)if(g.chunks.get(c.index)!==c){p.group.removeFromParent();patches.delete(c);}if(active)for(const c of g.chunks.values())if(!patches.has(c)&&c.root.visible&&(!c.gardenGPU||['ready','failed'].includes(c.gardenGPU.phase))){patch(g,c);break;}let distance=Infinity;for(const p of patches.values()){distance=Math.min(distance,Math.hypot(g.player.x-p.x,g.player.z-p.z));p.group.visible=active;p.bloom.visible=R.memory||(H.season.weights[1]>.5);}
- const e=H.journey.activeEntrance,under=H.journey.phase==='roots'&&e?.portal.group===0;if(under)underground(e);R.near=active&&distance<6||!!under;const step=Math.max(0,Math.min(.1,dt||0)),still=!g.walking&&!g.auto&&(H.embodied?.speed||0)<.05,target=R.near?(R.intent==='space'?.7:R.intent==='attend'||still?.9:.35):.12;R.attention+=(target-R.attention)*(1-Math.exp(-step*1.8));uniforms.clock.value+=step;uniforms.attention.value=R.attention;uniforms.direction.value=R.intent==='space'||R.intent==='thank'?-1:1;uniforms.gratitude.value+=(Number(R.intent==='thank')-uniforms.gratitude.value)*(1-Math.exp(-step*2));uniforms.pixel.value=Math.min(2,g.renderer.getPixelRatio());uniforms.gentle.value=H.session.reduced?.12:1;particleMaterial.uniformsNeedUpdate=true;
+ const e=H.journey.activeEntrance,under=H.journey.phase==='roots'&&e?.portal.group===0&&!e.portal.blue;if(under)underground(e);R.near=active&&distance<6||!!under;const step=Math.max(0,Math.min(.1,dt||0)),still=!g.walking&&!g.auto&&(H.embodied?.speed||0)<.05,target=R.near?(R.intent==='space'?.7:R.intent==='attend'||still?.9:.35):.12;R.attention+=(target-R.attention)*(1-Math.exp(-step*1.8));uniforms.clock.value+=step;uniforms.attention.value=R.attention;uniforms.direction.value=R.intent==='space'||R.intent==='thank'?-1:1;uniforms.gratitude.value+=(Number(R.intent==='thank')-uniforms.gratitude.value)*(1-Math.exp(-step*2));uniforms.pixel.value=Math.min(2,g.renderer.getPixelRatio());uniforms.gentle.value=H.session.reduced?.12:1;particleMaterial.uniformsNeedUpdate=true;
  if(R.near&&!lastCommand&&!H.v46Intro?.active){lastCommand=1;say('arrive','Ikke alt som lever, viser seg. Huldreblom lever oftest under jorden.','Not everything alive can be seen. Huldreblom lives mostly underground.');}if(button)button.disabled=!H.exhibitionAccess?.started||!!H.journey.transit;R.patches=patches.size;};
  R.inspect=()=>({species:R.species,roots:false,patches:R.patches,near:R.near,intent:R.intent,attention:R.attention,memory:R.memory,particleCount:192});
  const releases=[...owned].map(item=>item.dispose.bind(item));for(const item of owned)item.dispose=()=>{};
@@ -24646,7 +24725,7 @@ float d=fbm(q*2.3+vec2(time*.065+vSeed,vSeed*.71-time*.03));float a=w*smoothstep
 
 
 
-   uniforms.opacity.value=(.16+Math.max(A.fog||0,.35)*.66)*.26*(1+(1-budget)*.6)*(1-.45*raining);
+   uniforms.opacity.value=(.16+Math.max(A.fog||0,.35)*.66)*.26*(1+(1-budget)*.6)*((H.rainMist??=!/[?&]rainmist=before/.test((()=>{try{return location.search+'&'+parent.location.search;}catch{return location.search;}})()))?1+.15*raining:1-.45*raining);   /* 26 Dec: the banks stay, a little thicker in heavy rain; ?rainmist=before = rain thins them */
    uniforms.tint.value.copy(r?.phase==='active'?(r.side==='glitch'?glitch:algorithm):base);
    uniforms.wind.value.copy(g.weatherFX?.uniforms?.wind?.value||uniforms.wind.value);
    // After a return to the surface, let the garden reload first, then bring the fog back in.
@@ -24745,6 +24824,9 @@ vFade=smoothstep(.45,1.6,dist)*(1.-smoothstep(9.,${R.toFixed(1)},dist));gl_Posit
   fragmentShader:`uniform float strength;varying vec2 vUv;varying float vFade;
 void main(){float across=1.-abs(vUv.x*2.-1.);float a=across*across*mix(1.,.35,vUv.y)*vFade*strength;if(a<.003)discard;gl_FragColor=vec4(vec3(.66,.75,.8)+.12*(1.-vUv.y),a);}`});
  material.name='HAGEN V33 rain drops';
+ // 26 Dec: moodier rain: thinner, dimmer, blue-grey drops, a little shorter (?rainlook=before)
+ const MOODLOOK=!/[?&]rainlook=before/.test((()=>{try{return location.search+'&'+parent.location.search;}catch{return location.search;}})());
+ if(MOODLOOK){material.fragmentShader=material.fragmentShader.replace('gl_FragColor=vec4(vec3(.66,.75,.8)+.12*(1.-vUv.y),a);','gl_FragColor=vec4(vec3(.50,.60,.68)+.07*(1.-vUv.y),a*.62);');material.vertexShader=material.vertexShader.replace('width=max(.006,dist*.0015)','width=max(.004,dist*.001)');}
  const drops=new T.Mesh(geometry,material);drops.name='V33 rain around the visitor';drops.frustumCulled=false;drops.renderOrder=4;drops.visible=false;
  // Small rings where the drops land, close to the visitor.
  const RINGS=90,ringUniforms={strength:{value:0}};
@@ -24768,11 +24850,11 @@ void main(){float across=1.-abs(vUv.x*2.-1.);float a=across*across*mix(1.,.35,vU
    uniforms.time.value+=step;g.camera.getWorldPosition(eye);uniforms.eye.value.copy(eye);
    uniforms.wind.value.copy(g.weatherFX?.uniforms?.wind?.value||uniforms.wind.value);
    // Drizzle: short, slow drops. Rain: longer, faster drops.
-   uniforms.speed.value=3.2+Math.min(1,rate/3)*5;uniforms.len.value=.12+Math.min(1,rate/3)*.3;
+   uniforms.speed.value=3.2+Math.min(1,rate/3)*5;uniforms.len.value=(.12+Math.min(1,rate/3)*.3)*(MOODLOOK?.8:1);
    const settle=Math.min(1,Math.max(0,(performance.now()-(H.v33SurfaceSince||0)-2500)/3000));geometry.instanceCount=Math.round(MAX*amount*settle);drops.visible=surface&&amount*settle>.01;
    // Rings near the visitor, on the actual ground.
    for(const c of g.chunks?.values?.()||[]){origin=c.offset-c.root.position.z;break;}
-   const active=surface&&amount>.01?Math.round(RINGS*Math.min(1,amount*1.2)):0;rings.count=active;rings.visible=active>0;ringUniforms.strength.value=amount;
+   const active=surface&&amount>.01?Math.round(RINGS*Math.min(1,amount*1.2)*(MOODLOOK?.6:1)):0;rings.count=active;rings.visible=active>0;ringUniforms.strength.value=amount*(MOODLOOK?.7:1);
    let moved=false;for(let i=0;i<active;i++){const r=ringState[i];r.age+=step/r.life;
     if(r.age>=1){moved=true;r.age=0;r.life=.55+Math.random()*.4;const ang=Math.random()*6.283,d=1.2+Math.random()*7,x=eye.x+Math.cos(ang)*d,z=eye.z+Math.sin(ang)*d;
      pose.position.set(x,gardenWorldHeight(x,z+origin)+.02,z);const size=.16+Math.random()*.18;pose.scale.set(size,1,size);pose.updateMatrix();rings.setMatrixAt(i,pose.matrix);}
@@ -28911,18 +28993,44 @@ if(S.forceInto)S.trigger('walk-in');
  const RAIN_BEFORE=(()=>{try{return /[?&]rainmix=before/.test(location.search+'&'+parent.location.search);}catch{return /[?&]rainmix=before/.test(location.search);}})();
  const W=H.v46WeatherSound={rain:0,wind:0,drops:0,ready:false,config:RAIN_BEFORE?{rain:.55,wind:.3,drops:.35,nearRoot:1,below:1}:{rain:.35,wind:.3,drops:.25,nearRoot:.5,below:.6}};
  let ctx,master,rainG,rainF,rainHi,windG,windF,dropBus,muffle,nb,next=0;
+ // 26 Dec: rain, drops and wind at half by default, and a
+ // "Rain and wind" slider in the settings, remembered between visits. ?weathervol=before = full level as before, no slider.
+ // 26 Dec: one rain layer instead of three; soft pink noise without the
+ // bright hiss, slow swells like gusts, drops like soft drips on leaves, and while it rains a very quiet low tone pair, 110 Hz left
+ // and 116 Hz right (a 6 Hz beat, heard on headphones). ?rainmood=before = the rain sound as before.
+ const MOOD=H.rainMood=!/[?&]rainmood=before/.test((()=>{try{return location.search+'&'+parent.location.search;}catch{return location.search;}})());
+ const VOL_BEFORE=(()=>{try{return /[?&]weathervol=before/.test(location.search+'&'+parent.location.search);}catch{return /[?&]weathervol=before/.test(location.search);}})();
+ W.user=VOL_BEFORE?1:(()=>{try{const v=parseFloat(localStorage.getItem('hagen-weather-volume'));return Number.isFinite(v)?Math.max(0,Math.min(1.5,v)):.5;}catch{return .5;}})();
+ H.setWeatherVolume=v=>{W.user=Math.max(0,Math.min(1.5,Math.round(v*20)/20));try{localStorage.setItem('hagen-weather-volume',String(W.user));}catch{}const el=document.getElementById('hagen-weather-volume');if(el&&+el.value!==W.user)el.value=W.user;return W.user;};
+ function installSlider(g){
+  W.panel=true;if(VOL_BEFORE||!g.panel)return;
+  const panel=document.createElement('section');panel.id='hagen-sound-settings';
+  panel.innerHTML='<p class="hagen-section" data-title></p><label for="hagen-weather-volume" data-label></label><input id="hagen-weather-volume" type="range" min="0" max="1.5" step=".05">';
+    const input=panel.querySelector('input');input.value=W.user;
+  const show=()=>{input.setAttribute('aria-valuetext',Math.round(W.user*100)+' %');};
+  const labels=()=>{panel.querySelector('[data-title]').textContent=uiText('Lyd','Sound');panel.querySelector('[data-label]').textContent=uiText('Regn og vind','Rain and wind');show();};
+  input.addEventListener('input',()=>{H.setWeatherVolume(input.valueAsNumber);show();});
+  input.addEventListener('keydown',e=>e.stopPropagation());
+  const refresh=H.refreshTextControls;H.refreshTextControls=()=>{refresh?.();labels();};labels();g.panel.appendChild(panel);
+ }
  function build(){
   const C=window.AudioContext||window.webkitAudioContext;
   try{ctx=(window.parent!==window&&window.parent.hagenListeningContext)||H.v45AudioContext||new C();}catch{return false;}
   H.v45AudioContext=H.v45AudioContext||ctx;
   muffle=ctx.createBiquadFilter();muffle.type='lowpass';muffle.frequency.value=16000;muffle.connect(ctx.destination);
   master=ctx.createGain();master.gain.value=0;master.connect(muffle);
-  nb=ctx.createBuffer(2,ctx.sampleRate*4,ctx.sampleRate);for(let ch=0;ch<2;ch++){const d=nb.getChannelData(ch);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;}
+  nb=ctx.createBuffer(2,ctx.sampleRate*4,ctx.sampleRate);for(let ch=0;ch<2;ch++){const d=nb.getChannelData(ch);let b0=0,b1=0,b2=0;for(let i=0;i<d.length;i++){const x=Math.random()*2-1;if(MOOD){b0=.99765*b0+x*.099046;b1=.963*b1+x*.2965164;b2=.57*b2+x*1.0526913;d[i]=(b0+b1+b2+x*.1848)*.2;}else d[i]=x;}}
   const ns=()=>{const s=ctx.createBufferSource();s.buffer=nb;s.loop=true;s.start(0,Math.random()*3);return s;};
   // rain: two bands, a soft body and a bright patter that rises with heavier rain
   rainF=ctx.createBiquadFilter();rainF.type='bandpass';rainF.frequency.value=1900;rainF.Q.value=.4;
   rainHi=ctx.createBiquadFilter();rainHi.type='highpass';rainHi.frequency.value=5200;const hiG=ctx.createGain();hiG.gain.value=.35;
-  rainG=ctx.createGain();rainG.gain.value=0;const n1=ns();n1.connect(rainF).connect(rainG);n1.connect(rainHi).connect(hiG).connect(rainG);rainG.connect(master);W.hiG=hiG;
+  rainG=ctx.createGain();rainG.gain.value=0;const n1=ns();n1.connect(rainF).connect(rainG);n1.connect(rainHi).connect(hiG).connect(rainG);W.hiG=hiG;
+  if(MOOD){
+   rainF.type='lowpass';rainF.frequency.value=1250;rainF.Q.value=.3;rainHi.type='bandpass';rainHi.frequency.value=2700;rainHi.Q.value=.7;hiG.gain.value=.1;
+   const swell=ctx.createGain();swell.gain.value=.78;const lfo=ctx.createOscillator(),depth=ctx.createGain();lfo.frequency.value=.065;depth.gain.value=.22;lfo.connect(depth).connect(swell.gain);lfo.start();rainG.connect(swell).connect(master);
+   const bed=ctx.createGain();bed.gain.value=0;bed.connect(master);W.bed=bed;
+   for(const [hz,pan] of [[110,-1],[116,1]]){const o=ctx.createOscillator();o.type='sine';o.frequency.value=hz;const p=ctx.createStereoPanner?ctx.createStereoPanner():null;if(p){p.pan.value=pan;o.connect(p).connect(bed);}else o.connect(bed);o.start();}
+  }else rainG.connect(master);
   windF=ctx.createBiquadFilter();windF.type='lowpass';windF.frequency.value=380;windF.Q.value=.9;windG=ctx.createGain();windG.gain.value=0;ns().connect(windF).connect(windG).connect(master);
   dropBus=ctx.createGain();dropBus.gain.value=0;dropBus.connect(master);
   W.ready=true;return true;
@@ -28930,8 +29038,8 @@ if(S.forceInto)S.trigger('walk-in');
  function drop(level){
   // a single drop off a leaf: a short click of filtered noise, panned somewhere around
   const t=ctx.currentTime,s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain(),p=ctx.createStereoPanner?ctx.createStereoPanner():null;
-  s.buffer=nb;f.type='bandpass';f.frequency.value=2200+Math.random()*3200;f.Q.value=6+Math.random()*8;
-  const v=level*(.4+Math.random()*.6);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.004);g.gain.exponentialRampToValueAtTime(.0005,t+.08+Math.random()*.08);
+  s.buffer=nb;f.type='bandpass';f.frequency.value=MOOD?650+Math.random()*1300:2200+Math.random()*3200;f.Q.value=MOOD?2+Math.random()*2.5:6+Math.random()*8;
+  const v=level*(.4+Math.random()*.6)*(MOOD?.7:1);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+(MOOD?.012:.004));g.gain.exponentialRampToValueAtTime(.0005,t+(MOOD?.16+Math.random()*.22:.08+Math.random()*.08));
   s.connect(f).connect(g);if(p){p.pan.value=Math.random()*2-1;g.connect(p).connect(dropBus);}else g.connect(dropBus);
   s.start(t,Math.random()*3,.2);s.onended=()=>{try{s.disconnect();f.disconnect();g.disconnect();p?.disconnect();}catch{}};
  }
@@ -28939,6 +29047,7 @@ if(S.forceInto)S.trigger('walk-in');
  H.updateNaturalRealm=(g,a,dt)=>{
   previous?.(g,a,dt);
   try{
+   if(!W.panel&&g?.panel)installSlider(g);
    const on=!!H.listeningGarden?.enabled&&!H.entryCovered&&!H.threshold?.running;
    if(!on){if(W.ready)master.gain.setTargetAtTime(0,ctx.currentTime,.6);return;}
    if(!W.ready&&!build())return;
@@ -28948,16 +29057,16 @@ if(S.forceInto)S.trigger('walk-in');
    const tC=H.v33Snow?.temp,cold=Number.isFinite(tC)?clamp01((1.5-tC)/2):0,flakes=Math.max(clamp01(snow*1.4),cold);const rain=rate>.05?clamp01(.04+.9*(1-Math.exp(-rate/6)))*(1-.9*flakes):0;W.flakes=flakes;
    const wind=clamp01((raw?.speed||0)/14),gust=clamp01((raw?.gust||0)/22);
    W.rain=rain;W.wind=wind;const t=ctx.currentTime,C=W.config;
-   master.gain.setTargetAtTime(1,t,1.2);
+   master.gain.setTargetAtTime(W.user,t,.4);
    const rd=H.rootVoices?.nearest??Infinity,rootNear=below?0:1-clamp01((rd-4)/14);W.rootDuck=1-(1-C.nearRoot)*rootNear*rootNear*(3-2*rootNear);const duck=W.rootDuck*(below?C.below:1);
    const light=RAIN_BEFORE?1:.84+.16*clamp01((rate-.5)/3.5);W.lightTrim=light;
-   rainG.gain.setTargetAtTime(C.rain*rain*duck*light,t,1.5);W.hiG.gain.setTargetAtTime(.2+.5*clamp01(rate/4),t,2);
+   rainG.gain.setTargetAtTime(C.rain*rain*duck*light,t,1.5);W.hiG.gain.setTargetAtTime(MOOD?.06+.12*clamp01(rate/4):.2+.5*clamp01(rate/4),t,2);if(W.bed)W.bed.gain.setTargetAtTime(rain>0?.022*Math.min(1,.4+rain)*(below?.55:1):0,t,3);
    const sway=.65+.35*Math.sin(performance.now()/1000*(.15+gust*.4))*gust;
    windG.gain.setTargetAtTime(C.wind*wind*sway,t,.8);windF.frequency.setTargetAtTime(260+520*wind*sway,t,.8);
    muffle.frequency.setTargetAtTime(below?420:16000,t,.6);
    dropBus.gain.setTargetAtTime(duck*C.drops*(rain>0?Math.min(1,.25+rain*1.5):(w.wet||0)>.2?.4:0),t,1);
    const now=performance.now()/1000;W.drops=rain>0||(w.wet||0)>.2?1:0;
-   if(W.drops&&now>next){drop(.6);next=now+(rain>0?.08+Math.random()*(.9-rain*.7):1.5+Math.random()*4);}
+   if(W.drops&&now>next){drop(.6);next=now+(rain>0?(MOOD?.16+Math.random()*(1.3-rain*.8):.08+Math.random()*(.9-rain*.7)):1.5+Math.random()*4);}
   }catch(e){W.error=String(e);}
  };
 })();
@@ -30045,6 +30154,8 @@ totalEmissiveRadiance=v47c*v47e+vec3(1.,.54,.17)*v47b*.5;}
 
 
  const POND_V46=(()=>{try{return new URLSearchParams(location.search+'&'+parent.location.search.slice(1)).get('pond')==='v46';}catch{return new URLSearchParams(location.search).get('pond')==='v46';}})();
+ // 21 Dec: the water melts into the soil around it instead of lying on it as a dark hole; ?pondsoft=0 = as before
+ const SOFT=(()=>{let q=location.search;try{q+='&'+parent.location.search;}catch{}return !/[?&]pondsoft=0\b/.test(q);})();
  const PU={time:{value:0},rain:{value:0},fill:{value:.86},fogColor:{value:new T.Color()},fogDensity:{value:.04},sky:{value:new T.Color('#24323a')},moon:{value:new T.Vector3(-.36,.3,-.88).normalize()}};
  const waterMat=new T.ShaderMaterial({uniforms:PU,transparent:true,depthWrite:false,
   vertexShader:'varying vec2 vUv;varying vec3 vW;varying float vD;void main(){vUv=uv;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vec4 mv=viewMatrix*w;vD=-mv.z;gl_Position=projectionMatrix*mv;}',
@@ -30079,10 +30190,10 @@ totalEmissiveRadiance=v47c*v47e+vec3(1.,.54,.17)*v47b*.5;}
    float tree=smoothstep(.06,.4,R.y+(n(vec2(atan(R.z,R.x)*7.,1.3))-.5)*.16);      // dark treeline low, sky above
    vec3 refl=mix(vec3(.011,.014,.012),sky*(.72+.3*n(R.xz*3.)),tree)+vec3(.75,.8,.85)*pow(max(dot(R,moon),0.),220.)*1.1;
    float depth=smoothstep(1.,.12,r);
-   vec3 body=mix(vec3(.034,.031,.023),vec3(.013,.019,.018),depth);                // peat-brown shallows to dark water
+   vec3 body=${SOFT?'mix(vec3(.05,.044,.032),vec3(.026,.031,.029),depth)':'mix(vec3(.034,.031,.023),vec3(.013,.019,.018),depth)'};                // peat-brown shallows to dark water
    vec3 col=mix(body,refl,fres*.62)+vec3(.45,.5,.55)*rings*.16;
    float f=1.-exp(-fogDensity*fogDensity*vD*vD);col=mix(col,fogColor,clamp(f,0.,1.));
-   float a=clamp(mix(.32,.8,depth)+fres*.45,0.,.9)*smoothstep(1.,.8,r);           // shallow edges let the soil through
+   float a=${SOFT?'clamp(mix(.16,.5,depth)+fres*.45,0.,.85)*smoothstep(1.,.35,r)':'clamp(mix(.32,.8,depth)+fres*.45,0.,.9)*smoothstep(1.,.8,r)'};           // shallow edges let the soil through
    gl_FragColor=vec4(col,a);}`});
  waterMat.dispose=()=>{};
  const wetMat=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{},
@@ -30360,10 +30471,56 @@ totalEmissiveRadiance=v47c*v47e+vec3(1.,.54,.17)*v47b*.5;}
  const pearlMaterial=new T.PointsMaterial({map:pearlTexture,color:'#e4dcb9',size:.048,transparent:true,opacity:.85,blending:T.AdditiveBlending,depthWrite:false});
  const threadMaterial=new T.LineBasicMaterial({color:'#a4b196',transparent:true,opacity:.48,blending:T.AdditiveBlending,depthWrite:false});
  const signalMaterial=new T.SpriteMaterial({map:pearlTexture,color:'#e2c898',transparent:true,opacity:.78,blending:T.AdditiveBlending,depthWrite:false});
- const haloMaterial=new T.SpriteMaterial({map:pearlTexture,color:'#ecd3a0',transparent:true,opacity:.5,blending:T.AdditiveBlending,depthWrite:false});
+ // 25 Dec: the glow at the flower head stays inside the flower: it had grown to about a metre across, a haze around the drawing that the ground cut
+ // straight from low angles. Now small, soft and fainter. ?flowerglow=old = as before
+ const oldGlow=(()=>{try{return /[?&]flowerglow=old\b/.test(location.search+'&'+parent.location.search);}catch{return /[?&]flowerglow=old\b/.test(location.search);}})();
+ const haloMaterial=new T.SpriteMaterial({map:pearlTexture,color:'#ecd3a0',transparent:true,opacity:oldGlow?.5:.3,blending:T.AdditiveBlending,depthWrite:false});
+ // 26 Dec: no flat glow card at all around the head. Even small, it lay as a haze over the drawn threads and flashed larger at every "grow"; the
+ // flower's own light already runs through its threads. "Grow" now sends small dots up the stem, without hollow rings.
+ // ?flowerglow=card = the 25 Dec card and burst, ?flowerglow=old = the first one
+ const haloCard=oldGlow||(()=>{try{return /[?&]flowerglow=card/.test(location.search+'&'+parent.location.search);}catch{return /[?&]flowerglow=card/.test(location.search);}})();
  const bark=new T.Color('#9c8965'),sage=new T.Color('#a4b196');
  function geometry(positions){
   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));return geo;
+ }
+ // The flower as part of the mycelium: a stem of wound threads, roots that spread in the soil as it grows, light that travels from the root tips up
+ // the stem and out of the petals, a second ring of petals and, later, small round mushrooms of threads along the roots. ?flowerroots=0 = before.
+ const living=!/[?&]flowerroots=0\b/.test(location.search+'&'+(()=>{try{return parent.location.search;}catch{return '';}})());
+ // 26 Dec: on a call the light dots swelled by 70 %, brightened, ran 3.5 times faster and
+ // the petal ones flew out past the petal tips, a fuzzy cloud of blobs around the drawing and a white spot at the head. Now they stay small, on the
+ // threads and inside the petals, and a call only quickens them a little. ?flowerlight=before = as before
+ const calmLight=!/[?&]flowerlight=before\b/.test(location.search+'&'+(()=>{try{return parent.location.search;}catch{return '';}})());
+ const lightMaterial=()=>new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:{travel:{value:0},pulse:{value:0},reach:{value:99},scale:{value:432},tint:{value:new T.Color('#e6cf9c')}},
+  vertexShader:`uniform float travel,pulse,reach,scale;attribute vec3 mid,end;attribute vec4 way;varying float alpha;void main(){
+   float u=fract(way.x+travel*way.y),turn=way.z+u*9.+travel*.25;vec3 p=mix(mix(position,mid,u),mix(mid,end,u),u);p+=vec3(cos(turn),.6*sin(turn*1.3),sin(turn))*way.w*(1.-.45*u);
+   vec4 mv=modelViewMatrix*vec4(p,1.);float far=max(.1,-mv.z),size=(.007+.007*fract(way.z*13.7))*(1.+pulse*${calmLight?'.12':'.7'})*scale/far;
+   alpha=smoothstep(0.,.12,u)*smoothstep(1.,.8,u)*${calmLight?'(.42+pulse*.18)':'(.55+pulse*.45)'}*(.7+.3*sin(travel*2.+way.z*9.))*(1.-smoothstep(reach*.85,reach,length(position.xz)))*exp(-far*.033)*min(1.,size*size);
+   gl_PointSize=clamp(size,1.,${calmLight?'5.':'10.'});gl_Position=projectionMatrix*mv;}`,
+  fragmentShader:`uniform vec3 tint;varying float alpha;void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;gl_FragColor=vec4(mix(tint,vec3(.98,.95,.87),.4),(1.-d*d)*alpha);}`});
+ // rows of [from, by way of, to, start, speed, turn, distance from the thread]
+ const travelling=(rows,material,radius)=>{const n=rows.length,at=[new Float32Array(n*3),new Float32Array(n*3),new Float32Array(n*3)],way=new Float32Array(n*4);
+  rows.forEach((v,i)=>{for(let k=0;k<3;k++)at[k].set(v[k],i*3);way.set(v.slice(3,7),i*4);});const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.BufferAttribute(at[0],3));geo.setAttribute('mid',new T.BufferAttribute(at[1],3));geo.setAttribute('end',new T.BufferAttribute(at[2],3));geo.setAttribute('way',new T.BufferAttribute(way,4));geo.boundingSphere=new T.Sphere(new T.Vector3(),radius);
+  const points=new T.Points(geo,material);points.name='Flower light';points.onBeforeRender=renderer=>{material.uniforms.scale.value=renderer.domElement.height*.5;};return points;};
+ // Threads in the soil around the flower, following the ground: main roots, finer branches, and their light running home to the stem.
+ function soilThreads(p,seed,material){
+  let k=seed%9973;const rnd=()=>hash(++k*1.37+.5),base=(()=>{try{return gardenWorldHeight(p.x,p.z);}catch{return 0;}})(),ground=(x,z)=>{try{return gardenWorldHeight(p.x+x,p.z+z)-base+.022;}catch{return .022;}};
+  const parts=[],rows=[],buds=[],few=!!H.phonePictures?.on,old=new T.Color('#b59c6c');
+  const root=(x,z,angle,length,depth)=>{const steps=Math.max(6,Math.round(length*20)),wind=rnd()*6.283,line=[];
+   for(let i=0;i<=steps;i++){line.push([x,ground(x,z)+.005*Math.sin(i*.9+wind),z]);angle+=(rnd()-.5)*.62;x+=Math.cos(angle)*length/steps;z+=Math.sin(angle)*length/steps;
+    if(depth<2&&i>2&&rnd()<(depth?.1:.2))root(x,z,angle+(rnd()<.5?-1:1)*(.5+rnd()*.6),length*(1-i/steps)*(.45+rnd()*.35)+.05,depth+1);}
+   const threads=depth===0?3:depth===1?2:1;
+   for(let t=0;t<threads;t++)for(let i=1;i<line.length;i++){const pt=j=>{const a=j*.55+wind+t*6.283/threads,w=threads>1?.008*(1-j/line.length*.7):0;return [line[j][0]+Math.cos(a)*w,line[j][1]+(1+Math.sin(a))*w,line[j][2]+Math.sin(a)*w];},a=pt(i-1),c=pt(i);
+    parts.push({d:Math.hypot(c[0],c[2]),a,c,shade:(depth?.5:.85)*(1-.5*i/line.length)});}
+   for(let i=line.length-1;i>1;i-=2)for(let n=0;n<(few?1:2);n++){const a=line[i],c=line[Math.max(0,i-4)],m=line[Math.max(0,i-2)];rows.push([a,m,c,rnd(),.16+rnd()*.16,rnd()*6.283,.007+rnd()*.013]);}
+   if(depth===0)buds.push(line[Math.floor(line.length*(.45+rnd()*.3))]);};
+  const n=8;for(let i=0;i<n;i++)root(0,0,i/n*6.283+rnd()*.5,.85+rnd()*.6,0);
+  parts.sort((a,b)=>a.d-b.d);const pos=[],col=[];for(const s of parts){pos.push(...s.a,...s.c);const c=old.clone().lerp(sage,Math.min(1,s.d/1.));for(let i=0;i<2;i++)col.push(c.r*s.shade,c.g*s.shade,c.b*s.shade);}
+  const geo=geometry(pos);geo.setAttribute('color',new T.Float32BufferAttribute(col,3));const lines=new T.LineSegments(geo,lineMaterial),light=travelling(rows,material,3);lines.frustumCulled=false;
+  // small round mushrooms of threads, one more with each later call
+  const young=buds.filter((v,i)=>i%2===0).slice(0,4).map((v,i)=>{const r=.036+rnd()*.026,pos=[],col=[],c=new T.Color('#d7bf9a');for(let j=0;j<22;j++){const a=j/22*6.283,pt=t=>{const h=t*3.1416;return [Math.cos(a+t*.7)*Math.sin(h)*r,r*.62*(1-Math.cos(h)),Math.sin(a+t*.7)*Math.sin(h)*r];};for(let t=0;t<10;t++){pos.push(...pt(t/10),...pt((t+1)/10));col.push(c.r*.5,c.g*.5,c.b*.5,c.r*.5,c.g*.5,c.b*.5);}}
+   const geo=geometry(pos);geo.setAttribute('color',new T.Float32BufferAttribute(col,3));const bud=new T.LineSegments(geo,lineMaterial);bud.position.set(...v);bud.visible=false;bud.userData.distance=Math.hypot(v[0],v[2]);return bud;});
+  return {lines,light,young,distances:parts.map(s=>s.d)};
  }
  function build(p){
   const seed=Number.isFinite(p.seed)?p.seed:Math.round(p.x*193+p.z*37);
@@ -30382,6 +30539,7 @@ totalEmissiveRadiance=v47c*v47e+vec3(1.,.54,.17)*v47b*.5;}
   }
   const lean=.05*Math.cos(turn),stem=t=>[lean*t*t,height*t,.035*Math.sin(Math.PI*t)];
   strand(stem,12,bark,true);
+  if(living)for(let j=0;j<6;j++)strand(t=>{const q=stem(t),a=j*1.0472+t*8.5,w=.007+.03*Math.pow(1-t,3)+.006*Math.sin(t*9+j);return [q[0]+Math.cos(a)*w,q[1],q[2]+Math.sin(a)*w];},40,j%2?bark:sage,false);
   // Each leaf and tepal has a spine and two fine, tapered veins around an open centre.
   function blade(base,angle,length,rise,width,curl,color){
    const dx=Math.cos(angle),dz=Math.sin(angle);
@@ -30405,9 +30563,26 @@ totalEmissiveRadiance=v47c*v47e+vec3(1.,.54,.17)*v47b*.5;}
    const radius=.036+.018*variation;
    strand(t=>[Math.cos(angle)*radius*t,.07*t,Math.sin(angle)*radius*t],4,tint,true);
   }
+  if(living)for(let i=0;i<petals;i++){
+   // finer threads between the veins of every petal
+   const angle=turn+i*2*Math.PI/petals,variation=hash(seed+11+i),length=.12+.085*variation,width=.027+.011*variation;
+   for(const side of [-.62,-.3,.3,.62])strand(t=>{const along=t*length*(1.04-.1*Math.abs(side)),bend=Math.sin(t*Math.PI)*width*side+.004*Math.sin(t*14+i);return [along*Math.cos(angle)-bend*Math.sin(angle),(.023+.022*variation)*t+.056*Math.sin(Math.PI*t),along*Math.sin(angle)+bend*Math.cos(angle)];},12,tint.clone().multiplyScalar(.55),false);
+  }
   gather(head);head.position.set(...stem(1));plant.add(head);g.add(plant);
+  let life=null;
+  if(living){
+   const ring=new T.Group(),soft=tint.clone().lerp(sage,.35).multiplyScalar(.8);
+   for(let i=0;i<petals+2;i++){const angle=turn+.35+i*2*Math.PI/(petals+2),v=hash(seed+31+i);blade([0,-.006,0],angle,.2+.1*v,-.02-.03*v,.03+.012*v,.07,soft);}
+   gather(ring);head.add(ring);
+   const material=lightMaterial(),few=H.phonePictures?.on?.5:1,up=[],out=[];let k=seed%7919;const rnd=()=>hash(++k*1.91+.3);
+   for(let i=0;i<190*few;i++){const s=rnd()*.5,e=Math.min(1,s+.35+rnd()*.4);up.push([stem(s),stem((s+e)/2),stem(e),rnd(),.09+rnd()*.1,rnd()*6.283,.01+.035*rnd()*rnd()]);}
+   for(let i=0;i<230*few;i++){const a=turn+(Math.floor(rnd()*petals)+(rnd()-.5)*.3)*2*Math.PI/petals,l=.15+rnd()*.12,h=.06+rnd()*.06;out.push([[0,.01,0],[Math.cos(a)*l*.6,h*1.5,Math.sin(a)*l*.6],calmLight?[Math.cos(a)*l*.92,h*.3+rnd()*.05,Math.sin(a)*l*.92]:[Math.cos(a)*l*1.35,h*.3+rnd()*.16,Math.sin(a)*l*1.35],rnd(),.05+rnd()*.07,rnd()*6.283,.004+rnd()*.014]);}
+   plant.add(travelling(up,material,1.2));head.add(travelling(out,material,.6));
+   const soilMaterial=lightMaterial(),soil=soilThreads(p,seed,soilMaterial);g.add(soil.lines,soil.light,...soil.young);
+   life={ring,material,soilMaterial,soil};
+  }
   const halo=new T.Sprite(haloMaterial);halo.position.copy(head.position);halo.visible=false;plant.add(halo);
-  return {g,plant,head,halo,height,turn,section:null,link:null,born:performance.now()};
+  return {g,plant,head,halo,life,height,turn,section:null,link:null,born:performance.now()};
  }
  function clearLink(o){
   if(!o.link)return;
@@ -30438,14 +30613,28 @@ totalEmissiveRadiance=v47c*v47e+vec3(1.,.54,.17)*v47b*.5;}
  function shape(o,p,now){
   const reduced=!!H.session?.reduced,age=Math.max(0,(Date.now()-p.t)/36e5);
   const sprout=o.fresh&&!reduced?ss(0,4.5,(now-o.born)/1000):1;
-  const grown=Math.max(0,Math.min(6,+p.grown||0)),step=Math.min(.1,Math.max(0,(now-(o.shapedAt??now))/1000));o.shapedAt=now;
-  // "Grow": every call makes the flower taller and its light wider, over about two seconds
-  o.grown=reduced||o.grown===undefined&&!o.fresh?grown:(o.grown||0)+(grown-(o.grown||0))*(1-Math.exp(-step*1.8));
-  const size=(.3+.7*(1-Math.exp(-age/30))+.3*o.grown)*sprout;
-  o.halo.visible=o.grown>.02;if(o.halo.visible){const flash=reduced?0:Math.exp(-Math.max(0,now-(o.fedAt??-1e9))/900);o.halo.scale.setScalar((.34*Math.min(1,o.grown)+.05*o.grown)*(1+.7*flash)*(reduced?1:1+.05*Math.sin(now/900+o.turn)));}
+  const step=Math.min(.1,Math.max(0,(now-(o.shapedAt??now))/1000));o.shapedAt=now;
+  // It grows in periods: about 25 seconds of growth, then 50 of rest, for as long as someone is near. "Grow" starts a period of its own. First the
+  // roots reach out, then the stem rises, then the petals open; at rest they close a little. Always lower than the mushrooms, at most about 90 cm.
+  o.clock=(o.clock||0)+step;const period=o.clock%75<25;if(period&&!o.period)o.from=+p.self||0;if(!period&&o.period)save(P.list);o.period=period;
+  if(period&&(+p.grown||0)+(+p.self||0)<6)p.self=Math.min(6,(+p.self||0)+step*.024);
+  const grown=Math.max(0,Math.min(6,(+p.grown||0)+(+p.self||0))),follow=(v,to,s)=>reduced||v===undefined&&!o.fresh?to:(v||0)+(to-(v||0))*(1-Math.exp(-step*s));
+  o.rooted=follow(o.rooted,grown,1.3);o.grown=follow(o.grown,o.rooted,.9);o.bloom=follow(o.bloom,o.grown,.8);
+  const growing=Math.min(1,Math.max(period&&grown<6?.45:0,(o.rooted<grown-.04||o.bloom<grown-.06)?1:0));o.awake=follow(o.awake,growing,.5);
+  const size=Math.min(1,.3+.14*(1-Math.exp(-age/30))+.1*o.grown)*sprout;
+  o.halo.visible=haloCard&&o.grown>.02;if(o.halo.visible){const flash=reduced?0:Math.exp(-Math.max(0,now-(o.fedAt??-1e9))/900);o.halo.scale.setScalar((oldGlow?(.34*Math.min(1,o.grown)+.05*o.grown)*(1+.7*flash):(.15*Math.min(1,o.grown)+.012*o.grown)*(1+.4*flash))*(reduced?1:1+.05*Math.sin(now/900+o.turn)));}
   o.plant.scale.setScalar(size);
-  const open=.34+.66*ss(.32,.9,size);
+  const open=(.34+.66*ss(0,3,o.bloom+1.2*(1-Math.exp(-age/30))))*(.8+.2*o.awake);
   o.head.scale.set(open,1,open);
+  if(o.life){
+   const L=o.life,fed=reduced?0:Math.exp(-Math.max(0,now-(o.fedAt??-1e9))/1600),heard=Math.min(1,Math.max(0,H.garden?.world?.sound||0)),pulse=Math.min(1,fed+o.awake*.35+heard*.5),reach=(.25+.17*o.rooted)*sprout;
+   // a call sends the light running from the roots to the petals; afterwards it calms down again
+   L.travel=(L.travel||0)+step*(reduced?.15:1+fed*(calmLight?1.2:3.5)+o.awake+heard*.8);
+   for(const m of [L.material,L.soilMaterial]){m.uniforms.travel.value=L.travel;m.uniforms.pulse.value=pulse;}L.soilMaterial.uniforms.reach.value=Math.max(.01,reach);
+   let lo=0,hi=L.soil.distances.length;while(lo<hi){const m=(lo+hi)>>1;if(L.soil.distances[m]<reach)lo=m+1;else hi=m;}L.soil.lines.geometry.setDrawRange(0,lo*2);
+   const second=ss(1.2,3,o.bloom);L.ring.visible=second>.01;L.ring.scale.setScalar(Math.max(.01,second));
+   L.soil.young.forEach((bud,i)=>{const s=ss(i+1.6,i+3,o.bloom);bud.visible=s>.01;bud.scale.setScalar(Math.max(.01,s*(1+.06*Math.sin(now/1300+i*2)+.18*pulse)));});
+  }
   const link=o.link;if(!link)return;
   const reach=o.fresh&&!reduced?ss(.15,4,(now-o.born)/1000):1;
   const segments=Math.floor(reach*link.steps);link.line.geometry.setDrawRange(0,segments+1);
@@ -30458,7 +30647,7 @@ totalEmissiveRadiance=v47c*v47e+vec3(1.,.54,.17)*v47b*.5;}
  }
  function release(o){
   clearLink(o);o.g.removeFromParent();
-  o.plant.traverse(obj=>obj.geometry?.dispose());
+  o.g.traverse(obj=>{if(!obj.isSprite)obj.geometry?.dispose();});o.life?.material.dispose();o.life?.soilMaterial.dispose();
  }
 
  function placeFrom(){const w=H.weather||{};return {place:(w.label||w.place||'').toString().slice(0,40),lat:Number.isFinite(w.lat)?Math.round(w.lat*10)/10:null,lon:Number.isFinite(w.longitude)?Math.round(w.longitude*10)/10:null};}
@@ -30496,8 +30685,9 @@ totalEmissiveRadiance=v47c*v47e+vec3(1.,.54,.17)*v47b*.5;}
   let rec=ahead();if(!rec){if(!P.plant(true))return false;rec=P.list[P.list.length-1];}
   rec.grown=Math.min(6,(+rec.grown||0)+1);save(P.list);P.grows=(P.grows||0)+1;
   const o=mesh(rec);o.fedAt=performance.now();let y=0;try{y=gardenWorldHeight(rec.x,rec.z);}catch{}
-  const top=o.height*(.3+.3*rec.grown),few=H.session?.reduced;
-  try{for(let i=0;i<(few?14:60);i++){const a=i*2.4,r=.04+.2*Math.random(),h=Math.random();bloomEmit(rec.x+Math.cos(a)*r,y+.04+h*top,rec.z+Math.sin(a)*r,Math.cos(a)*.07,.16+Math.random()*.34,Math.sin(a)*.07,1.5+Math.random()*1.4,i%3?'amber':'pearl',{size:8+Math.random()*5,alpha:.8,ring:i%10===0,delay:h*.7});}}catch(e){P.error=String(e);}
+  const top=o.height*Math.min(1,.3+.1*rec.grown),few=H.session?.reduced;
+  try{if(haloCard)for(let i=0;i<(few?14:living?22:60);i++){const a=i*2.4,r=.03+.1*Math.random(),h=Math.random();bloomEmit(rec.x+Math.cos(a)*r,y+.04+h*top,rec.z+Math.sin(a)*r,Math.cos(a)*.07,.16+Math.random()*.34,Math.sin(a)*.07,1.5+Math.random()*1.4,i%3?'amber':'pearl',{size:8+Math.random()*5,alpha:.8,ring:i%10===0,delay:h*.7});}
+   else for(let i=0;i<(few?8:14);i++){const a=i*2.4,r=.01+.025*Math.random(),h=Math.random();bloomEmit(rec.x+Math.cos(a)*r,y+.04+h*top,rec.z+Math.sin(a)*r,Math.cos(a)*.02,.12+Math.random()*.2,Math.sin(a)*.02,1.2+Math.random()*1.1,'pearl',{size:3+Math.random()*2,alpha:.55,delay:h*.7});}}catch(e){P.error=String(e);}
   try{haptic?.('grow');}catch{}
   return true;
  };
@@ -30782,7 +30972,7 @@ H.textStage={log:[],
  #hagen-poetry-reader>small{display:block;margin:0 0 2.4em!important}
  html body #hagen-soil-text{font-size:clamp(21px,1.75vw,28px)!important;font-weight:500!important;color:var(--v46-ink)!important;line-height:1.5!important;
   text-shadow:0 0 2px #000,0 1px 8px #000,0 0 26px rgba(0,0,0,.85)!important;width:min(80vw,760px)!important}
- #hagen-soil-text *{font-weight:500!important}
+ #hagen-soil-text *{font-weight:500!important} html body #hagen-soil-text[data-verse]{white-space:normal!important}
  #hagen-reactivity-label{font:italic 500 17px/1.3 HagenReading,serif!important;color:var(--v46-ink)!important;opacity:.82;text-shadow:0 0 2px #000,0 1px 10px #000}
  #hagen-pause-note{background:none!important;border:0!important;font:italic 500 21px/1.4 HagenReading,serif!important;color:var(--v46-ink)!important;text-shadow:0 0 2px #000,0 1px 12px #000,0 0 28px #000}
  #hagen-ways-in~p[role=status],body>p[role=status]{background:none!important;font-weight:500!important;text-shadow:0 0 2px #000,0 1px 12px #000,0 0 28px #000}
@@ -31118,6 +31308,7 @@ H.textStage={log:[],
   ROOT_PASSAGES[p.id]=line;
   if(H.literature.queue({id:p.id,line,kind:'place'},scope,priority)){S.shown[p.id]=true;S.queued++;return true;}return false;
  }
+ S.huldraNear=huldraNear;
  function huldraNear(g){
   const eye=g.camera.position;
   for(const c of g.chunks.values()){const grp=c.groups?.['09_HULDRA'];if(!grp||c.root?.visible===false)continue;
@@ -31152,6 +31343,517 @@ H.textStage={log:[],
    }
    lastSide=side;S.lastSide=side;
   }catch(e){if(!S.error){S.error=String(e);console.warn('HAGEN V47 realm poems',e);}}
+ };
+})();
+// Poems for the winter garden, read verse by verse in their own order: up to four verses at a time (five when that finishes the poem), and the next
+// time the poem goes on where it stopped. Each poem has its place: walking, flying, standing still, the huldra, a root, the visitor's own flowers, Algorithm, Glitch, the shell,
+// or after the sea. The weather poems come only when the garden's own weather is like that. One begins about every minute, between the garden's
+// own lines and after its first ones. ?newpoems=0 = without.
+(()=>{
+ let q=location.search;try{q+='&'+parent.location.search;}catch{}
+ const M=H.movementLiterature;if(!M||/[?&]newpoems=0\b/.test(q))return;
+ const DATA=[["winter-roots","Winter roots","walk","winter",["The snow settled\naround the oldest tree.","Beneath it,\nroots"]],
+  ["garden-beneath-the-soil","Garden — Beneath the soil","walk","",["Thirty-five winters\nin the same soil.","Still, a root can grow\ntowards a forest\nit has never known.","I spent years\ntrying to explain my branches\nto those who only remembered\nthe seed.","Even in winter,\nbeneath the frozen ground,\nthe mycelium is finding\nnew ways to reach others."]],
+  ["flight-above-the-roots","Flight — Above the roots","fly","",["From here,\nI can see how much of the forest\nI mistook for the whole world.","The mountains never asked\nwhose daughter I was.","They gave me somewhere to go\nwhen I had nowhere to belong."]],
+  ["glitch-inherited-patterns","Glitch — Inherited patterns","glitch","",["The voice returned.","Same sentence.\nDifferent generation.","This time,\nI recognised the repetition.","I thought the silence\nwas a fault in me.","I spent years\ntrying to repair\nsomeone else's absence.","The branch grew\noutside its assigned coordinates.","The system called it an error.","Spring continued."]],
+  ["algorithm-artificial-proximity","Algorithm — Artificial proximity","algorithm","",["We spoke almost every day.","The system registered\nanother interaction.","I registered\nanother reason to stay.","The algorithm remembered\neverything we had in common.","It could not tell me\nwhy we never met.","Last active.\nMessage delivered.\nConnection established.","Somewhere between these words,\nI am still waiting\nto be held."]],
+  ["mycelium-new-belonging","Mycelium — New belonging","roots","",["Beyond the reach\nof the family tree,\nanother network grows.","It carries no surname.","Perhaps belonging begins\nwith the things we no longer\nhave to earn.","A chair at the table.\nA place beside someone.\nA little room to grow."]],
+  ["garden-the-things-we-carry","Garden — The things we carry","walk","",["I know the difference now\nbetween being needed\nand being wanted.","Even flowers\nexhaust themselves\nwhen they are always giving.","I watered other gardens\nuntil I forgot\nwhat was growing in mine.","I have made a home\ninside so many people.","How strange\nto finally have the keys\nto my own.","The pine has survived\nanother winter.","It has nothing\nto prove to the snow.","I brought something beautiful\nback from the mountains.","There was nobody to show.","So I planted it here."]],
+  ["flight-the-distance-between-things","Flight — The distance between things","fly","december",["From above,\neven the longest journey\nlooks like a small movement.","Perhaps I have come further\nthan I can see from the ground.","I used to imagine\nthat someone would find me here.","Now I wonder\nwhere I might go\nif I stopped waiting.","The horizon never moves closer.","Still, there is something\nbeautiful about flying towards it.","In December,\nthe mountains disappear\ninto the clouds.","I have learned\nthat something can be there\nwithout being visible."]],
+  ["glitch-breaking-the-pattern","Glitch — Breaking the pattern","glitch","",["I inherited a language\nin which love\nand obligation\nshared the same word.","I am still learning\nto separate them.","The system restored\nan earlier version of me.","I no longer recognised\nthe person it expected\nto return.","Every time I said no,\nthe familiar world\nbecame unstable.","Perhaps stability\nhad depended on my silence.","The error occurred\nwhen I stopped responding\nas expected.","For the first time,\nI wanted to keep the error.","Memory corrupted.","Not because I forgot,\nbut because I began\nto remember differently."]],
+  ["algorithm-the-architecture-of-intimacy","Algorithm — The architecture of intimacy","algorithm","",["The interface offered\na little green light.","I supplied\nthe entire meaning.","You sent me a forest.","I sent you a mountain.","Between us,\nan ocean of images\nand nowhere to meet.","The platform learned\nwhat would keep me returning.","It never learned\nwhat would make me stay\nwith another human being.","We exchanged fragments\nof our everyday lives.","I knew what you had for dinner.","I did not know\nwhether I had a place\nat your table.","Recommend someone similar.","Someone with the same interests.\nThe same music.\nThe same dreams.","The algorithm has no filter\nfor reciprocity.","Your absence\nbecame part of my routine.","The machine\ncalled it engagement."]],
+  ["mycelium-chosen-connections","Mycelium — Chosen connections","roots","",["I want roots\nthat grow beside mine\nwithout determining\nwhere I should grow.","The forest is held together\nby things\nthat rarely see the light.","Perhaps care\nhas always worked this way.","Somewhere beneath\nthe frozen ground,\ntwo roots are approaching\nwithout knowing\nwhat they will become.","There are relationships\nthat have never needed\na name.","Only somewhere\nto continue growing."]],
+  ["winter-an-unfinished-christmas","Winter — An unfinished Christmas","walk","december",["I lit the candles\neven though nobody was coming.","The room deserved\nto be warm.","So did I.","The church bells reached me\nbefore I reached the church.","For a moment,\nI belonged to something\nlarger than my own story.","Families gathered\naround their familiar tables.","Outside,\nthe snow fell equally\non every roof.","Not as a promise\nthat I would keep waiting,","but because darkness\nneed not have the whole house."]],
+  ["alongside-together-yet-independent","Alongside — Together, yet independent","alongside","",["Our roots touched\nwithout growing into one.","For once, closeness\ndid not require me\nto disappear.","I do not need you\nto walk every path with me.","Only to remember\nthat there is a path\nbetween us.","We grew at different speeds.","Neither of us\nwas late."]],
+  ["attraction-two-paths","Attraction — Two paths","attraction","",["I felt the distance\nbegin to change\nbefore either of us moved.","There is a particular tenderness\nin being approached\nwithout having to ask.","Two branches reached\ntowards the same light.","Whether they would meet\nwas still unwritten."]],
+  ["pattern-and-distance-the-familiar-rhythm","Pattern and distance — The familiar rhythm","pattern","",["I recognised the rhythm\nlong before I recognised\nthe relationship.","Waiting had become\na familiar kind of intimacy.","Every winter,\nI expected something different\nfrom the same branches.","I kept returning\nto the last place\nwhere I remembered\nbeing wanted.","The landscape had changed.","So had I."]],
+  ["mavka-sets-free","Mavka — Sets free","mavka","",["I carried the seed\nfor longer than necessary.","I was afraid\nthat putting it down\nwould mean forgetting.","The wind took\nwhat my hands\ncould no longer hold.","Perhaps it knew\nanother place to plant it.","There are things\nI can remember tenderly\nwithout wishing\nfor their return."]],
+  ["what-the-roots-remember-living-memory","What the roots remember — Living memory","remember","",["The tree grew around\nthe place where it broke.","Years later,\nthe wound was still visible.","So was the growth.","My roots remember things\nI have never found\nthe words for.","Sometimes,\nthe body finishes the sentence.","I cannot choose\nthe soil I came from.","But I can learn\nwhat I wish to leave\nin the soil of others."]],
+  ["mycelium-beyond-bloodlines","Mycelium — Beyond bloodlines","roots","",["Beneath the family tree,\nanother kind of kinship\nwas quietly taking shape.","I had been looking\nfor a place among the branches.","I should have looked\nbeneath the soil.","There were others growing there.","No single root\nheld the forest together.","It was everything\nthat passed between them."]],
+  ["earthline-between-past-and-future","Earthline — Between past and future","walk","",["There is a line\nbetween where I came from\nand where I am going.","I have never managed\nto draw it straight.","The ground beneath me\ncontains more history\nthan anyone remembers.","My footsteps\nare becoming part of it.","What will remain\nof the things I loved\nwhen nobody remembers\nthat I loved them?"]],
+  ["the-shell-inheritance","The Shell — Inheritance","shell","",["I placed my ear\nagainst the shell.","The sea was somewhere else.","The sound remained.","Somewhere beyond the shoreline,\na ship carried a song\nwritten for a child\nwho had yet to understand\nthe distance between people.","I am still listening.","There are voices\nwe can no longer call.","Yet sometimes\na familiar melody\nbrings them into the room."]],
+  ["norskehavet-what-the-sea-keeps","Norskehavet — What the sea keeps","sea","",["My grandfather crossed\nthese waters\nlong before I understood\nwhat it meant to leave.","Now I search his words\nfor something of myself.","The sea does not preserve\nthe shape of a ship.","Only the stories\nof those who remember\nits passage.","I thought the garden\nwould lead me home.","Instead,\nit brought me\nto the water's edge.","There is another story\nbeneath the surface."]],
+  ["alongside-the-quiet-intimacy","Alongside — The quiet intimacy","alongside","",["I would like to share\nan ordinary afternoon.","Not a promise of forever.","Just someone reading\non the other side of the sofa.","Even when their branches\ncould not reach each other,\nthe trees shared the rain.","You can have your own seasons.","I will not mistake your winter\nfor the end of everything."]],
+  ["attraction-the-unspoken","Attraction — The unspoken","attraction","",["You stood close enough\nfor me to forget\nwhat I was going to say.","I wondered whether\nyou were looking at the landscape\nor watching me look at it.","I have forgotten\nhow to be touched\nwithout trying to understand\nwhat it means."]],
+  ["pattern-and-distance-emotional-inheritance","Pattern and distance — Emotional inheritance","pattern","",["Perhaps I learned to love\nby listening for footsteps\nthat rarely stopped at my door.","I kept interpreting\nthe smallest signs of spring.","A little warmth\nwas enough\nto make me forget the winter.","I knew how to recognise\nsomeone else's loneliness.","Recognising my own\ntook considerably longer."]],
+  ["mavka-the-freedom-to-leave","Mavka — The freedom to leave","mavka","",["I buried the things\nI could not bring myself\nto throw away.","Something unfamiliar\ngrew in their place.","I have spent enough seasons\nmaking excuses\nfor the absence of sunlight.","The seed did not know\nthe tree it would become.","It grew anyway."]],
+  ["what-the-roots-remember-childhood","What the roots remember — Childhood","remember","",["The cassette ended.","I turned it over\nand began the story again.","Back then,\nI could choose\nwhat happened next.","I returned to familiar landscapes\ninside unfamiliar machines.","There were worlds\nwhere my existence\nmade sense.","Certain rooms\nremain inside us\nlong after the buildings\nhave disappeared."]],
+  ["flight-changing-perspective","Flight — Changing perspective","fly","",["Above the treetops,\nthe paths that divided the forest\nbecame part of the same landscape.","I followed the coastline\nuntil the houses grew smaller.","All those lives\nI had imagined living\nwere somewhere below.","I have climbed these mountains\nwith questions\nI could not ask anyone.","The descent\nwas always a little lighter."]],
+  ["glitch-unlearning","Glitch — Unlearning","glitch","",["The system keeps returning me\nto the last known safe position.","It has not yet understood\nthat I am safe somewhere else.","An old voice\nentered a new memory.","For once,\nI did not give it permission\nto narrate the scene.","I changed a single condition.","An entire history\nbegan to render differently."]],
+  ["algorithm-digital-traces","Algorithm — Digital traces","algorithm","",["The application remembered\nour anniversary.","There had never been\na relationship.","I know the colour\nof your kitchen walls.","I have never stood\ninside your kitchen.","Five months of conversation.","Thousands of words.","The distance between our hands\nremains unchanged.","The machine learned my preferences.","I am still learning\nwhy I prefer\nwhat I cannot reach."]],
+  ["mycelium-reciprocity","Mycelium — Reciprocity","roots","",["I wonder what would happen\nif I stopped being\nthe only root\nsearching for water.","Some connections\nare almost invisible.","A message without a reason.\nSomeone remembering.\nA place kept beside them.","The forest grows through exchange.","No root was meant\nto nourish everything\nalone."]],
+  ["stillness-hidden-poetry","Stillness — Hidden poetry","still","",["Nothing has appeared yet.","You have not done anything wrong.","You do not have to become\nmore interesting\nto remain here.","Stay a little longer.","There is no audience\nto disappoint.","For once,\nyour presence\nrequires no performance."]],
+  ["the-shell-a-living-archive","The Shell — A living archive","shell","",["My grandfather left me\npieces of a world\nI had never visited.","A photograph.\nA handwritten song.\nThe name of a ship.","I am building somewhere\nthey can meet again.","I heard a melody\nolder than my memories.","Something in me\nalready knew the way.","Perhaps an archive\nis also a form of love.","Keeping something\nlong enough\nfor another person to find it."]],
+  ["norskehavet-beyond-the-garden","Norskehavet — Beyond the garden","sea","",["Every wave\nrearranges the shoreline.","I wonder why\nI expected memory\nto remain unchanged.","I have reached the edge\nof everything I planted.","Beyond it lies\neverything I inherited.","The roots disappear\nbeneath the water.","The story continues\nsomewhere I cannot yet see."]],
+  ["snowfall","Snowfall","walk","snow",["The snow settled\non the broken branches\nas gently as on the whole ones.","For a little while,\nthe world stopped asking me\nto leave a visible trace.","I watched the snow\ncover the paths I knew.","Tomorrow,\nI might walk somewhere different."]],
+  ["frost","Frost","walk","frost",["The frost made visible\nwhat had always been there.","Every delicate thread\nbetween things.","Not everything that hardens\nhas lost its tenderness.","Some things are simply\nsurviving the temperature.","The roots held memories\nof warmer days.","They did not need\nto bloom to remember."]],
+  ["rain","Rain","walk","rain",["The rain found its way\nthrough every opening\nI had forgotten to close.","I walked until the sound\nof the rain became louder\nthan the conversations in my head.","How many times\nhave these mountains held me\nwithout knowing my name?"]],
+  ["heavy-rain","Heavy rain","walk","heavy",["The river carried\nmore than its banks\nwere built to hold.","I understood.","Even the earth\nhas limits\nto what it can absorb.","The ground was saturated.","Still, the sky\nhad more to give."]],
+  ["storm","Storm","walk","storm",["The trees bent\nin directions\nthey had never intended to grow.","Their roots remained.","I have mistaken\nthe absence of conflict\nfor the presence of peace.","The forest knows the difference.","Tonight, the wind\nis loud enough\nto make silence feel different."]],
+  ["wind","Wind","walk","wind",["The branches moved\nwithout agreeing\non a direction.","Somehow,\nthey remained part of the same tree.","I whispered something\ninto the mountain wind.","For once,\nI did not wait for an answer.","The wind carried\na familiar scent.","For a moment,\nsomeone was here\nwho had not been here for years."]],
+  ["fog","Fog","walk","fog",["The mountain did not disappear.","I simply lost\nthe ability to see it.","I could only see\na few steps ahead.","A few steps\nwere enough.","Perhaps uncertainty\nis also a landscape\none can learn to inhabit."]],
+  ["ice","Ice","walk","ice",["Beneath the frozen surface,\nthe water continued moving.","Nobody above\ncould hear it.","I became good\nat walking carefully\naround other people's fractures.","I rarely noticed my own.","The ice remembered\nevery winter footstep\nuntil the temperature changed."]],
+  ["sleet","Sleet","walk","sleet",["Even the sky\ncould not decide\nwhether to soften\nor remain cold.","Something between\nrain and snow.","Something between\nletting go and holding on."]],
+  ["winter-darkness","Winter darkness","walk","december-dark",["The days grew shorter.","I began noticing\nthe smaller sources of light.","There are things\nI could only see\nwhen the rest of the world\nbecame dark.","December arrived\nwithout asking\nwhether I had someone\nto share it with.","The stars came out anyway."]],
+  ["winter-sunlight","Winter sunlight","walk","sun",["A little light\nreached between the trees.","Nothing extraordinary happened.","But I stayed there\nfor a while.","The sun was low\nand the mountains were cold.","I felt warmth\nwithout expecting summer."]],
+  ["thaw","Thaw","walk","thaw",["The snow began to loosen\nits hold on the branches.","Slowly,\nthe trees remembered their shape.","Spring did not arrive\nall at once.","First came the sound\nof water beneath the ice.","I had forgotten\nwhat the earth smelled like\nwhen it was ready\nto begin again."]],
+  ["clear-sky","Clear winter sky — Flight mode","fly","clear",["From above,\nthe snow made visible\nthe architecture of the forest.","Even in its quietest season,\neverything remained connected.","The mountains stood\nbetween the earth and the stars.","For a moment,\nI felt no need\nto be anywhere else."]],
+  ["frozen-ground","Frozen ground — Mycelium","roots","frozen",["Beneath the snow,\na thousand quiet exchanges\ncontinued without witnesses.","What appeared dormant\nwas still finding\nways to connect.","Winter never stopped\nthe forest from belonging\nto itself."]],
+  ["alongside-the-warmth-between-us","Alongside — The warmth between us","alongside","",["I want your warmth\nwithout spending the winter\nrecovering from it.","I know how to survive alone.","I wish that knowledge\nmade me want you less.","I want to fall asleep\nagainst your skin\nwithout fearing\nthe morning.","I have spent years\nlearning to hold myself.","Some nights,\nI still wish\nit were your arms.","My roots have learned\nto find their own water.","Still, they recognise\nthe warmth of yours.","I want the intimacy\nof your fingers\nwandering across my skin,","without the familiar ache\nof wondering\nwhen you will disappear.","I did not heal\nto become untouchable.","I healed because\nI wanted to be touched\nwithout being afraid.","There is a tenderness\nin wanting someone\nyou no longer need\nin order to survive.","I want to know\nthe rhythm of your breathing,","not the rhythm\nof your absence.","Come closer.","There is room\nfor everything you are\nwithout taking away\nanything I have become."]],
+  ["two-lights-inside-the-root","The two lights inside the root","alongside","",["I have learned\nto keep myself warm.","May I still lie beside you?","I needed the solitude.","I never stopped\nlonging for your touch.","I am still growing.","So am I.","Perhaps we could grow\nwithin reach of each other.","I am afraid\nof what follows closeness.","Then let us stay here\na little longer."],
+  ["a","b","a","b","a","b","ab","a","b"]],
+  ["beneath-the-mycelium","Beneath the mycelium","alongside","",["Somewhere between\nthe desire to be free\nand the desire to be held,","I imagined a life\nwhere I could have both.","I want your bare skin\nagainst mine\nwhile the rain moves\nthrough the forest.","Let tomorrow\nbe something other\nthan a wound.","I never wanted\nto heal alone.","I simply reached a point\nwhere I could no longer wait\nfor someone to stay.","There is still desire\nbeneath the frost.","The winter\nhas not taken everything.","Let my roots remain mine.","Let your warmth reach me.","Let neither of us\nhave to disappear\nfor the other to grow."]],
+  ["december-the-memory-of-july","December — The memory of July","alongside","december",["Snow has settled\nover the place\nwhere the fire began.","Beneath it,\nthe earth remembers.","I have walked through\nsix months of changing seasons.","And still,\nsome evenings carry\nthe temperature of you.","I wonder whether\nyou remember July","or whether I am the only one\nstill carrying summer\nthrough the snow.","I don't want to return\nto the person I was\nbefore I desired you.","I want to meet desire again\nwithout abandoning\neverything I have learned."]],
+  ["july-fire-meets-water","July — Fire Meets Water","alongside","",["I met you in July,\nwhen the evenings\nwere reluctant to end.","I had forgotten\nhow dangerous it felt\nto look forward to tomorrow.","I was learning\nto live without fire.","Then you arrived,\nand I remembered\nhow beautiful it was\nto burn.","You carried the water\nof somewhere far away.","I carried the fire\nof a forest\nyou had never walked through.","For a moment,\nneither of us\nfelt foreign.","I remember the warmth\nmore vividly\nthan the words.","Perhaps the body\nkeeps its own calendar.","Somewhere inside me,\nit is still July."]],
+  ["huldra-the-forest-within-her","Huldra — The forest within her","huldra","",["I had become familiar\nwith my own wilderness.","Then you made me wonder\nwhat it would feel like\nto be discovered\nrather than found.","I wanted you\nto know the forest in me.","Not only the flowers,\nbut the dark soil,\nthe tangled roots,\nthe places where nothing\nhad grown for years.","I wanted to be wild\nin your presence.","To surrender\nwithout being conquered.","To be desired\nwithout becoming possessed.","There are places\nbeneath my skin\nwhere summer\nhas not yet ended."]],
+  ["fire-desire","Fire — Desire","alongside","",["I miss the anticipation.","The small eternity\nbetween your face\nand mine.","I want the warmth\nof your mouth\nagainst my shoulder,","the kind of silence\nthat leaves nothing\nto interpret.","I wanted to discover\nwhat your hands knew\nthat your words\nhad never told me.","I am tired\nof being sensible\nabout longing.","Some nights,\nI simply want you.","I want to burn with you\nwithout spending another year\namong the ashes."],
+  ["a","a","a","a","a","a","a","a"]],
+  ["water-the-fear-of-losing-you","Water — The fear of losing you","alongside","",["I have learned\nnot to build my home\nbeside a river\nthat changes course\nwithout warning.","Yet I still find myself\ndrawn to the sound of water.","I wanted to surrender\nto the current.","But I remembered\nhow long it took\nto reach the shore\nthe last time.","You awakened something\nI had worked so hard\nto put to rest.","I never knew\nwhether to thank you\nor run.","I am not afraid\nof your depth.","I am afraid\nof losing sight\nof my own shoreline."],
+  ["b","b","b","b","b","b","b","b"]],
+  ["alongside-where-the-elements-meet","Alongside — Where the elements meet","alongside","",["Could you be the water\nwithout extinguishing me?","Could I be the fire\nwithout consuming you?","I do not want\nanother love\nthat leaves me rebuilding\nthe landscape of myself.","I want to wake beside you\nand recognise\nthe person I have become.","Perhaps we could spend\na lifetime\nbeing different elements\nof the same landscape.","I want to remain\na little mysterious to you.","A forest you can return to\nwithout ever needing\nto own the land.","I want to be able\nto close my eyes\nin your presence","without wondering\nwhat will disappear\nwhen I open them."]],
+  ["grow-when-you-plant","Grow — When you plant something","grow-plant","",["You do not have to know\nwhat this will become.","The seed does not know\neither.","Leave something of yourself\nin the soil.","Not everything you give\nhas to disappear.","What begins here\ndoes not need\nto become extraordinary.","Let it grow.","There is enough soil\nfor something\nthe garden has never seen before."]],
+  ["grow-in-your-absence","Grow — In your absence","grow-away","",["You can leave now.","There are things\nthat will continue growing\nwithout your attention.","While you were elsewhere,\nthe roots found\ntheir own direction.","Not everything changes\nwhile you are watching.","Some of the most important growth\nhappens in your absence.","You do not need\nto be constantly present\nfor something you care about\nto remain alive."]],
+  ["grow-when-you-return","Grow — When you return","grow-back","",["Look how much has happened\nsince you were here.","Neither the garden\nnor you\nhas remained the same.","Something you planted\non an ordinary day\nhas become part\nof the landscape.","Welcome back.","The garden has grown\nwithout growing away from you.","Perhaps belonging\nis having somewhere to return\nwithout having to begin again.","You left a seed.","You did not leave\nan obligation.","You are welcome here\nwhenever you return."]],
+  ["grow-collective-belonging","Grow — Collective belonging","grow","",["Someone came before you.","Someone will come after you.","And for a little while,\nyour roots will share\nthe same earth.","We may never meet.","Yet something you planted\nmight grow beside\nsomething of mine.","There are strangers\nwhose names I will never know,","whose small acts of care\nhave made the world\nmore inhabitable for me.","The garden belongs\nas much to those\nwho have just arrived\nas to those\nwho planted its first seeds."]],
+  ["grow-inclusion","Grow — Inclusion","grow","",["You do not have to resemble\nanything already growing here.","There is room\nfor another kind of flower.","No root was asked\nwhere it came from\nbefore the earth\nmade room for it.","Some arrive carrying seeds.","Some arrive carrying nothing.","The garden makes room\nfor both.","You are welcome\nbefore you contribute.","You belong\nbefore you bloom.","We do not have to share\nthe same history\nto share the same soil.","May nothing about your difference\nbecome a condition\nof your belonging."]],
+  ["grow-different-rhythms","Grow — Different rhythms","grow","",["Some flowers open\ntowards the morning.","Others wait\nuntil the world grows quiet.","Neither has misunderstood\nthe light.","There is no deadline\nbeneath the soil.","The garden does not measure\none flower\nagainst another.","Each receives\nits own season.","You are allowed\nto return unfinished."]],
+  ["grow-a-living-archive","Grow — A living archive","grow","",["I planted something here\nbefore I knew\nwho I would become.","Returning now,\nI meet an earlier version\nof myself.","Perhaps the garden\nis an archive\nof things we could not say\nwhen we planted them.","One day,\nsomeone may stand\nbeside a flower you planted","without knowing\nhow much courage it took\nfor you to begin.","I wanted to build somewhere\nour presence could leave a trace","without requiring us\nto leave our names."]],
+  ["grow-the-gardens-promise","Grow — The garden's promise","grow","",["You may arrive alone.\nYou may arrive with someone.\nYou may change your mind.","You may leave\nand return.","Nothing here requires you\nto justify your presence.","There will always be room\nfor something new to grow."]]];
+ // 26 Dec 2026: her eight pairs on being connected, being useful and belonging, in Nynorsk as she wrote them with her English beside them.
+ // Each stands alone in its own place, so they are found one by one over a visit and over returns, never read in a row. ?belonging=0 = without.
+ const PAIRS=/[?&]belonging=0\b/.test(q)?[]:[
+  ["belonging-put-down-roots","Roots · Reciprocity","roots","Eg hjelpte deg å slå rot.\nMen kvar skulle eg slå rot?","I helped you put down roots.\nBut where would I put down mine?"],
+  ["belonging-grew-close","Mycelium · Connection and belonging","attraction","Vi voks tett.\nLikevel høyrde eg ikkje til.","We grew close.\nStill, I did not belong."],
+  ["belonging-beneath-the-soil","Underground · What is not seen","remember","Du fann lyset.\nEg vart att under jorda.","You found the light.\nI remained beneath the soil."],
+  ["belonging-the-soil-you-took-root-in","Mycelium · Being useful","pattern","Var eg ein del av hagen din,\neller berre jorda du slo rot i?","Was I part of your garden,\nor merely the soil you took root in?"],
+  ["belonging-can-i-stay","Stillness · Without being needed","still","Kan eg få bli,\nsjølv når du ikkje treng meg?","Can I stay,\neven when you no longer need me?"],
+  ["belonging-walked-you-home","Encounters and departure","mavka","Eg følgde deg heim.\nMen eg kom aldri heim sjølv.","I walked you home.\nBut I never found my own way home."],
+  ["belonging-growing-past","Growing together","walk","Eg trudde vi voks saman.\nKanskje voks vi berre forbi kvarandre.","I thought we were growing together.\nPerhaps we were only growing past each other."],
+  ["belonging-who-carried-me","What remains","roots","Eg bar deg då du trong det.\nKven bar meg?","I carried you when you needed it.\nWho carried me?"]
+ ];
+ const P=H.gardenPoems={poems:DATA.map(([id,title,place,when,verses,who])=>({id,title,place,when,who,items:verses.map((text,i)=>({id:'verse.'+id+'.'+i,line:[text,text,'',''],kind:'poem'}))})).concat(PAIRS.map(([id,title,place,nn,en])=>({id,title,place,when:'',pair:true,items:[{id:'verse.'+id+'.0',line:[nn,en,'',''],kind:'poem'}]}))),
+  reading:null,idle:0,still:0,rest:0,sea:false,lastWeather:false,log:[],error:null};
+ // What the sky is doing now, from the same measurements the garden is drawn from.
+ P.weather=()=>{
+  const w=H.weather||{},r=w.raw||{},s=H.v33Snow||{},t=Number.isFinite(s.temp)?s.temp:r.temperature,cold=Number.isFinite(t),share=s.share||0,now=new Set(),hour=new Date().getHours();
+  const winter=(H.season?.weights?.[3]||0)>.4,wet=(r.rainRate||0)>.05,deep=(s.depth||0)>.01;
+  // poems about December belong to December only
+  const december=new Date().getMonth()===11;if(december)now.add('december');
+  if(winter){now.add('winter');if(december&&(hour>=16||hour<9))now.add('december-dark');if(hour>=10&&hour<15&&r.cloud<.5)now.add('sun');}
+  if(s.snowingNow&&share>=.85)now.add('snow');
+  if(wet&&share>.15&&share<.85||[66,67].includes(r.code))now.add('sleet');
+  if(wet&&share<=.15){now.add('rain');if(r.rainRate>2)now.add('heavy');}
+  if(r.speed>=13||r.gust>=17||r.code>=95)now.add('storm');else if(r.speed>=6||r.gust>=10)now.add('wind');
+  if(r.code===45||r.code===48||r.visibility<1000)now.add('fog');
+  if(cold){if(t<=0&&!wet)now.add('frost');if(t<=-2)now.add('ice');if(t<=-1||deep&&t<=1)now.add('frozen');if(deep&&t>1)now.add('thaw');}
+  if(winter&&r.cloud<.25&&!wet)now.add('clear');
+  return now;
+ };
+ const unread=it=>litStat(it.id,it.line)[0]===0||H.experience.reading?.[it.id]!==undefined&&!H.experience.completed?.[it.id];
+ // where a poem goes on: its first unread verse, or from the beginning once it has been away long enough
+ const nextVerse=(p,visit)=>{const k=p.items.findIndex(unread);if(k>=0)return k;return p.items.every(it=>visit-litStat(it.id,it.line)[1]>=LIT.config.recurrenceVisits)?0:-1;};
+ P.choose=(place,strict)=>{
+  const visit=LIT.touch(),sky=P.weather(),root=ROOT_ENCOUNTERS.some(r=>r.id===place),list=[];
+  for(const p of P.poems){
+   if(p.place!==place&&!(root&&!strict&&p.place==='roots')||p.when&&!sky.has(p.when))continue;
+   const at=nextVerse(p,visit);if(at<0)continue;const weather=!!p.when&&!['winter','december'].includes(p.when),fresh=p.items.some(unread);
+   list.push({p,at,weather,sc:(fresh?10:0)+(at>0?1.5:0)+(weather&&!P.lastWeather?1:0)+(root&&p.place===place?.6:0)+(p.id==='two-lights-inside-the-root'&&at===0?5:0)+(p.id==='belonging-growing-past'&&fresh?3:0)-(P.log.length&&P.log[P.log.length-1].id===p.id?7:0)+litRand('v|'+visit+'|'+litState().seq+'|'+p.id)});
+  }
+  return list.sort((a,b)=>b.sc-a.sc)[0]||null;
+ };
+ const take=(c,scope)=>{const left=c.p.items.length-c.at;P.reading={p:c.p,at:c.at,left:(left<=5||c.p.id==='two-lights-inside-the-root'?left:4)-1,scope,wait:c.p.items[c.at].id};P.lastWeather=c.weather;return c.p.items[c.at];};
+ // A verse goes straight into the waiting line: the garden's own lines often fill all six places, and none of them is put aside for it.
+ const put=(it,scope,priority)=>{const n=H.narrative;if(n.current?.id===it.id||n.pending.some(p=>p.id===it.id))return false;n.pending.push({id:it.id,scope,priority,line:it.line,echo:litStat(it.id,it.line)[0]>0,resume:false});LIT.markPending(it.id,it.kind);return true;};
+ const note=(p,scope)=>{P.log.push({id:p.id,scope,t:Math.round(performance.now()/1000)});if(P.log.length>60)P.log.shift();};
+ const start=(place,scope,strict)=>{const c=P.choose(place,strict);if(!c)return false;const it=take(c,scope);if(!put(it,scope,scope==='surface'?6.4:4.8)){P.reading=null;return false;}P.rest=0;note(c.p,scope);return true;};
+ P.start=start;
+ P.step=(dt,env)=>{
+  if(H.v47Shell?.open)P.sea=true;
+  const n=H.narrative,scope=rootStoryScope();if(env.covered||!n||!scope)return;
+  const R=P.reading;
+  if(R){
+   if(scope!==R.scope){P.reading=null;return;}
+   if(n.current?.id===R.wait||n.pending.some(p=>p.id===R.wait))return;
+   if(!H.experience.completed[R.wait]||R.left<=0){P.reading=null;P.rest=0;return;}
+   const it=R.p.items[R.at+1];
+   if(put(it,scope,6.9)){R.at++;R.left--;R.wait=it.id;}
+   return;
+  }
+  if(scope!==P.scope){P.scope=scope;P.rest=scope.startsWith('digital.')?0:15;}
+  P.rest+=dt;P.idle=env.idle?P.idle+dt:0;P.still=scope==='surface'&&!env.moving&&!(env.drone>.25)?P.still+dt:0;
+  if(n.current)return;
+  if(scope.startsWith('digital.')){if(P.idle>1.5&&P.rest>12)start(scope.slice(8),scope)||(P.rest=0);return;}
+  if(P.sea&&scope==='surface'){P.sea=false;start('sea',scope);return;}
+  if(scope==='surface'){
+   // the visitor's flowers: when one is planted or called, when leaving it, when coming back to one from earlier, and while standing with it
+   const V=H.plantsV46,at=H.garden?.player,calls=(V?.planted||0)+(V?.grows||0);
+   if(V&&at){
+    if(P.calls===undefined)P.calls=0;if(calls!==P.calls){P.calls=calls;P.planted=true;}
+    let near=1e9,old=false;for(const f of V.list){const d=Math.hypot(f.x-at.x,f.z-at.z);if(d<near){near=d;old=Date.now()-f.t>36e5;}}
+    if(P.planted&&P.rest>12){P.planted=false;P.leaving=true;if(start('grow-plant',scope)||start('grow',scope))return;}
+    if(P.leaving&&near>12&&P.rest>20){P.leaving=false;if(start('grow-away',scope))return;}
+    if(near<6&&P.rest>45&&((old&&start('grow-back',scope))||start('grow',scope)))return;
+   }
+  }
+  // by the pearl at an Alongside entrance, where the two lights live: the Alongside poems
+  if(scope==='surface'&&H.twoLights?.near<4.5&&P.rest>20){if(!start('alongside',scope,true))P.rest=0;return;}
+  if(scope==='surface'&&H.v47Shell?.near<14&&P.rest>45){if(!start('shell',scope))P.rest=0;return;}
+  if(scope==='blue'){if(P.rest>20&&!start('blue',scope,true))P.rest=0;return;}
+  if(P.still>40&&P.rest>45){P.still=0;if(start('still',scope))return;}
+  if(scope==='surface'&&P.rest>45&&H.garden?.world?.frame%15===0&&H.v47RealmPoems?.huldraNear?.(H.garden)&&start('huldra',scope))return;
+  if(P.rest>60){const high=env.drone>.25||env.height>M.config.flyHeight;if(!start(scope==='surface'?(high?'fly':'walk'):scope,scope))P.rest=30;}
+ };
+ const step=M.step;
+ M.step=(dt,env)=>{try{P.step(dt,env);}catch(e){if(!P.error){P.error=String(e);console.warn('HAGEN poems',e);}}return step(dt,env);};
+})();
+// Alongside: two lights inside the two living roots that run ahead of the visitor, one like fire and one like water. Each travels in its own root, a few
+// metres ahead, through the whole passage. The one whose
+// words are being read glows; in the poem of the two lights they come up beside each other, still each in its own root, and fine light crosses the
+// threads between them. The glow follows the form of the root itself. Drawn without lamps. ?twolights=0 = without.
+(()=>{
+ const T=THREE;let q=location.search;try{q+='&'+parent.location.search;}catch{}if(/[?&]twolights=0\b/.test(q))return;
+ const L=H.twoLights={early:!/[?&]twoearly=0\b/.test(q),rooms:new WeakMap(),near:1e9,close:0,a:4,b:5.6,glowA:.5,glowB:.5,meet:0,together:0,clock:0,shown:0,error:null},fire=new T.Color('#f2a14a'),water=new T.Color('#79bdeb'),ease=(x,y,s)=>x+(y-x)*s;
+ // the middle of a living root, so many metres ahead of the visitor (its rings lie a third of a metre apart and begin four metres behind)
+ const centre=(s,ahead,out)=>{const at=s.strand.positions,ring=Math.max(6,Math.min(86,(ahead+4)*3)),i=Math.floor(ring),f=ring-i,mid=(n,g)=>(at[g](n*9)+at[g](n*9+4))/2;return out.set(mid(i,'getX')*(1-f)+mid(i+1,'getX')*f,mid(i,'getY')*(1-f)+mid(i+1,'getY')*f+s.mesh.position.y,at.getZ(i*9)*(1-f)+at.getZ((i+1)*9)*f);};
+ // made once, while the visitor is still above ground, so that going down only puts them in place
+ function rootParts(){
+  const sides=[fire,water].map((color,k)=>{const u={at:{value:new T.Vector3()},color:{value:color},glow:{value:0},time:{value:0},scale:{value:432}};
+   // the root's own form, lit from inside: strongest around the light, running out along the grain. Its depth is read a little nearer, because the
+   // surface of the root swells slightly and would cover it. Then motes drifting along inside the root, and the light itself.
+   const n=H.phonePictures?.on?130:300,pos=[],seed=[];for(let i=0;i<n;i++){const a=earthlineHash(i*31+k)*6.283,r=.17+.12*earthlineHash(i*47+k);pos.push(Math.cos(a)*r,Math.abs(Math.sin(a))*r,(earthlineHash(i*17+k*7+1)-.5)*3.2);seed.push(earthlineHash(i*61+k)*6.283);}
+   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('seed',new T.Float32BufferAttribute(seed,1));
+   return {u,geo,shell:new T.ShaderMaterial({name:'Two lights 1',transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:u,
+    vertexShader:`varying vec3 place,face,eye;void main(){place=position;face=normalize(normalMatrix*normal);vec4 mv=modelViewMatrix*vec4(position+normal*.006,1.);eye=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;vec4 front=projectionMatrix*vec4(mv.xyz*.93,1.);gl_Position.z=front.z/front.w*gl_Position.w;}`,
+    fragmentShader:`uniform vec3 at,color;uniform float glow,time;varying vec3 place,face,eye;void main(){vec3 d=place-at;float along=dot(d,d),core=exp(-along*9.),reach=exp(-along*.3),facing=max(0.,dot(normalize(face),normalize(eye)));
+     float grain=.55+.45*sin(atan(place.y-at.y+.001,place.x-at.x)*5.+place.z*9.-time*.8),vein=pow(.5+.5*sin(place.z*23.+sin(place.z*5.+time*.5)*2.),3.);
+     vec3 c=color*(reach*(.24+.38*grain+.3*vein)*(.35+.65*facing))+mix(color,vec3(1.,.95,.86),.55)*core*facing*1.15;gl_FragColor=vec4(c*glow,1.);}`}),
+    motes:new T.ShaderMaterial({name:'Two lights 2',transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:u,
+    vertexShader:`uniform vec3 at;uniform float glow,time,scale;attribute float seed;varying float alpha;void main(){vec3 p=at+position+vec3(sin(time*.6+seed),abs(sin(time*.45+seed*2.)),cos(time*.5+seed*3.))*.06;vec3 d=p-at;alpha=exp(-dot(d,d)*1.3)*glow*(.6+.4*sin(time*1.3+seed*4.));vec4 mv=modelViewMatrix*vec4(p,1.);gl_PointSize=clamp((.011+.011*fract(seed*7.))*scale/max(.1,-mv.z),1.,8.);gl_Position=projectionMatrix*mv;vec4 front=projectionMatrix*vec4(mv.xyz*.93,1.);gl_Position.z=front.z/front.w*gl_Position.w;}`,
+    fragmentShader:`uniform vec3 color;varying float alpha;void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;gl_FragColor=vec4(mix(color,vec3(1.,.96,.88),.35)*(1.-d*d)*alpha,1.);}`}),
+    halo:new T.ShaderMaterial({name:'Two lights 3',transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:u,
+    vertexShader:`uniform vec3 at;uniform float glow,scale;varying float strength;void main(){strength=glow;vec4 mv=modelViewMatrix*vec4(at+vec3(0.,.1,0.),1.);gl_PointSize=clamp((.55+.4*glow)*scale/max(.1,-mv.z),1.,420.);gl_Position=projectionMatrix*mv;vec4 front=projectionMatrix*vec4(mv.xyz*.93,1.);gl_Position.z=front.z/front.w*gl_Position.w;}`,
+    fragmentShader:`uniform vec3 color;varying float strength;void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;float soft=(1.-d)*(1.-d);gl_FragColor=vec4((color*soft*.5+vec3(1.,.95,.88)*pow(1.-d,9.)*.75)*strength,1.);}`})};
+  });
+  const point=new T.BufferGeometry();point.setAttribute('position',new T.Float32BufferAttribute([0,0,0],3));
+  // light on its way across, between the two roots
+  const n=90,from=[],seed=[];for(let i=0;i<n;i++){from.push(0,0,0);seed.push(i/n,earthlineHash(i*19+5),earthlineHash(i*23+9));}const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(from,3));geo.setAttribute('seed',new T.Float32BufferAttribute(seed,3));
+  const u={one:{value:new T.Vector3()},other:{value:new T.Vector3()},fire:{value:fire},water:{value:water},meet:{value:0},time:{value:0},scale:{value:432}};
+  return {sides,point,crossing:{u,geo,mat:new T.ShaderMaterial({name:'Two lights 4',transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:u,
+   vertexShader:`uniform vec3 one,other,fire,water;uniform float meet,time,scale;attribute vec3 seed;varying vec4 tone;void main(){float way=seed.y>.5?1.:-1.,s=fract(seed.x+time*(.045+.04*seed.z)),t=way>0.?s:1.-s;vec3 p=mix(one,other,t);p.y+=(.06+.3*seed.z)*sin(t*3.1416)+.03*sin(time+seed.x*30.);p.z+=(seed.y-.5)*.9*sin(t*3.1416);
+    tone=vec4(mix(way>0.?fire:water,vec3(1.,.95,.86),.3)*smoothstep(0.,.15,s)*smoothstep(1.,.85,s)*meet,1.);vec4 mv=modelViewMatrix*vec4(p,1.);gl_PointSize=clamp((.014+.012*seed.z)*scale/max(.1,-mv.z),1.,9.);gl_Position=projectionMatrix*mv;}`,
+   fragmentShader:`varying vec4 tone;void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;gl_FragColor=tone*(1.-d*d);}`})}};
+ }
+ function warmRoots(g){
+  const P=L.parts??=rootParts(),d=new T.Group(),box=new T.BoxGeometry(.01,.01,.01);for(const S of P.sides)d.add(new T.Mesh(box,S.shell),new T.Points(S.geo,S.motes),new T.Points(P.point,S.halo));d.add(new T.Points(P.crossing.geo,P.crossing.mat));
+  d.traverse(o=>{o.frustumCulled=false;});d.position.y=-500;g.scene.add(d);const r=g.renderer,old=r.getRenderTarget(),done=()=>{g.scene.remove(d);box.dispose();};let task=null;
+  try{r.setRenderTarget(g.cinema?.bloom?.scene||old);task=r.compileAsync(d,g.camera,g.scene);}catch{}finally{r.setRenderTarget(old);}
+  if(task)Promise.race([task,new Promise(k=>setTimeout(k,8000))]).then(done,done);else done();
+ }
+ function build(room){
+  const P=L.parts??=rootParts(),group=new T.Group();group.name='Two lights inside the roots';
+  const sides=P.sides.map((S,k)=>{const strand=room.connectionRoots.strands.find(s=>s.side===(k?1:-1)),mesh=strand.mesh,u=S.u;
+   const shell=new T.Mesh(mesh.geometry,S.shell);shell.frustumCulled=false;shell.renderOrder=2;group.add(shell);
+   const motes=new T.Points(S.geo,S.motes);motes.frustumCulled=false;motes.onBeforeRender=r=>{u.scale.value=r.domElement.height*.5;};group.add(motes);
+   const halo=new T.Points(P.point,S.halo);halo.frustumCulled=false;halo.renderOrder=3;group.add(halo);return {strand,u,halo,mesh,shell};
+  });
+  const u=P.crossing.u,crossing=new T.Points(P.crossing.geo,P.crossing.mat);crossing.frustumCulled=false;crossing.onBeforeRender=r=>{u.scale.value=r.domElement.height*.5;};group.add(crossing);
+  // the two lit roots bend towards each other around the lights, and away again; the middle root keeps its way
+  const roots=room.connectionRoots;roots.pull=i=>{const d=i/3-4-(L.a+L.b)/2;return Math.max(-.6,Math.min(L.close*Math.exp(-d*d/18),roots.gaps[i]-.8));};
+  room.group.add(group);return {group,sides,crossing:u};
+ }
+ // the graphics card gets them ready in the background; they are drawn once that is done, so the way down does not stop for them
+ // 26 Dec: built into the room while the room itself is being prepared, so the room's colouring and its unhurried shader preparation include
+ // them. Built at the first step down instead, their shaders were made there: a 0.4-1.6 s stop (measured). ?twoearly=0 = as before.
+ const gpu=H.prepareRootGPU;H.prepareRootGPU=(g,e)=>{
+  try{const room=e?.room;if(L.early&&room?.group&&room.connectionRoots&&e.portal?.group===0&&!e.portal.fifth&&!e.portal.blue&&!L.rooms.has(room)){L.rooms.set(room,build(room));L.a=4;L.b=5.6;}}catch(err){L.error=String(err);}
+  return gpu?.(g,e);
+ };
+ function prepare(g,group,root){const show=()=>{group.visible=true;if(root)L.shown=0;};let task=null;const r=g.renderer,old=r.getRenderTarget();try{r.setRenderTarget(g.cinema?.bloom?.scene||old);task=r.compileAsync(group,g.camera,g.scene);}catch{}finally{r.setRenderTarget(old);}if(!task)return;group.visible=false;Promise.race([task,new Promise(k=>setTimeout(k,6000))]).then(show,show);}
+ // The same two lights inside one pearl above ground: the first Alongside entrance of the garden, and no other.
+ const S={bodies:new WeakSet(),prepared:false,xa:-.2,xb:.2,v:new T.Vector3()};
+ const haloShader=`uniform vec3 color;varying float strength;void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;float soft=(1.-d)*(1.-d);gl_FragColor=vec4((color*soft*.5+vec3(1.,.95,.88)*pow(1.-d,9.)*.75)*strength,1.);}`;
+ function pearlMaterials(){
+  const n=H.phonePictures?.on?40:90,pos=[],seed=[];for(let i=0;i<n;i++){const a=earthlineHash(i*31+3)*6.283,c=earthlineHash(i*43+7)*2-1,r=.03+.1*earthlineHash(i*47+1),s=Math.sqrt(1-c*c);pos.push(Math.cos(a)*s*r,c*r,Math.sin(a)*s*r);seed.push(earthlineHash(i*61+2)*6.283);}
+  const motes=new T.BufferGeometry();motes.setAttribute('position',new T.Float32BufferAttribute(pos,3));motes.setAttribute('seed',new T.Float32BufferAttribute(seed,1));
+  const point=new T.BufferGeometry();point.setAttribute('position',new T.Float32BufferAttribute([0,0,0],3));
+  const light=(color,x)=>{const u={at:{value:new T.Vector3(x,0,0)},color:{value:color},glow:{value:.5},time:{value:0},scale:{value:432}};return {u,
+   halo:new T.ShaderMaterial({name:'Two lights 5',transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:u,vertexShader:`uniform vec3 at;uniform float glow,scale;varying float strength;void main(){strength=glow;vec4 mv=modelViewMatrix*vec4(at,1.);gl_PointSize=clamp((.2+.16*glow)*scale/max(.1,-mv.z),1.,320.);gl_Position=projectionMatrix*mv;}`,fragmentShader:haloShader}),
+   motes:new T.ShaderMaterial({name:'Two lights 6',transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:u,vertexShader:`uniform vec3 at;uniform float glow,time,scale;attribute float seed;varying float alpha;void main(){vec3 p=at+position+vec3(sin(time*.6+seed),sin(time*.45+seed*2.),cos(time*.5+seed*3.))*.025;vec3 d=p-at;alpha=exp(-dot(d,d)*60.)*glow*(.6+.4*sin(time*1.3+seed*4.));vec4 mv=modelViewMatrix*vec4(p,1.);gl_PointSize=clamp((.006+.006*fract(seed*7.))*scale/max(.1,-mv.z),1.,6.);gl_Position=projectionMatrix*mv;}`,
+    fragmentShader:`uniform vec3 color;varying float alpha;void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;gl_FragColor=vec4(mix(color,vec3(1.,.96,.88),.35)*(1.-d*d)*alpha,1.);}`})};};
+  const k=50,from=[],sd=[];for(let i=0;i<k;i++){from.push(0,0,0);sd.push(i/k,earthlineHash(i*19+11),earthlineHash(i*23+13));}const cross=new T.BufferGeometry();cross.setAttribute('position',new T.Float32BufferAttribute(from,3));cross.setAttribute('seed',new T.Float32BufferAttribute(sd,3));
+  const A=light(fire,-.2),B=light(water,.2),cu={one:A.u.at,other:B.u.at,fire:{value:fire},water:{value:water},meet:{value:0},time:{value:0},scale:A.u.scale};
+  const crossing=new T.ShaderMaterial({name:'Two lights 7',transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:cu,
+   vertexShader:`uniform vec3 one,other,fire,water;uniform float meet,time,scale;attribute vec3 seed;varying vec4 tone;void main(){float way=seed.y>.5?1.:-1.,s=fract(seed.x+time*(.06+.05*seed.z)),t=way>0.?s:1.-s;vec3 p=mix(one,other,t);p.y+=(.02+.07*seed.z)*sin(t*3.1416)+.01*sin(time+seed.x*30.);p.z+=(seed.y-.5)*.16*sin(t*3.1416);
+    tone=vec4(mix(way>0.?fire:water,vec3(1.,.95,.86),.3)*smoothstep(0.,.15,s)*smoothstep(1.,.85,s)*meet,1.);vec4 mv=modelViewMatrix*vec4(p,1.);gl_PointSize=clamp((.006+.005*seed.z)*scale/max(.1,-mv.z),1.,6.);gl_Position=projectionMatrix*mv;}`,
+   fragmentShader:`varying vec4 tone;void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;gl_FragColor=tone*(1.-d*d);}`});
+  B.u.scale=A.u.scale;B.halo.uniforms.scale=A.u.scale;B.motes.uniforms.scale=A.u.scale;
+  return {A,B,cu,crossing,point,motes,cross};
+ }
+ function pearlLights(M){
+  const group=new T.Group();group.name='Two lights inside the pearl';group.position.set(0,.88,0);
+  const add=(geo,mat)=>{const o=new T.Points(geo,mat);o.frustumCulled=false;o.renderOrder=3;group.add(o);return o;};
+  add(M.point,M.A.halo).onBeforeRender=r=>{M.A.u.scale.value=r.domElement.height*.5;};add(M.motes,M.A.motes);add(M.point,M.B.halo);add(M.motes,M.B.motes);add(M.cross,M.crossing);
+  return group;
+ }
+ function pearls(g,step,close,pair,reduced){
+  const pl=g.player;if(!pl||!g.chunks)return;S.M??=pearlMaterials();let best=1e9;
+  for(const ch of g.chunks.values())for(const p of ch.portals||[]){if(p.group!==0||p.fifth||p.blue||ch.index!==0||!p.body)continue;
+   if(!S.bodies.has(p.body)){S.bodies.add(p.body);const grp=pearlLights(S.M);p.body.add(grp);if(!S.prepared){S.prepared=true;prepare(g,grp,false);warmRoots(g);}}
+   p.body.getWorldPosition(S.v);const d=Math.hypot(S.v.x-pl.x,S.v.z-pl.z);if(d<best)best=d;}
+  L.near=best;
+  // apart and wandering a little; in their poem nearer line by line; at the end side by side in the middle
+  const gap=close?.13:pair?.46-.04*pair.at:.42,drift=reduced||close?0:.06*Math.sin(L.clock*.37),k=1-Math.exp(-step*.5),M=S.M;
+  S.xa=ease(S.xa,-gap/2+drift,k);S.xb=ease(S.xb,gap/2+drift*.6,k);
+  M.A.u.at.value.set(S.xa,.03*Math.sin(L.clock*.5),.04*Math.sin(L.clock*.29));M.B.u.at.value.set(S.xb,.03*Math.sin(L.clock*.43+2),.04*Math.sin(L.clock*.31+1));
+  const w=reduced?0:.07;M.A.u.glow.value=L.glowA*(1+w*Math.sin(L.clock*1.6));M.B.u.glow.value=L.glowB*(1+w*Math.sin(L.clock*1.6+2.1));M.A.u.time.value=M.B.u.time.value=M.cu.time.value=L.clock;M.cu.meet.value=L.meet*.9;
+ }
+ const natural=H.updateNaturalRealm;
+ H.updateNaturalRealm=(g,a,dt)=>{
+  natural?.(g,a,dt);
+  try{
+   const j=H.journey,step=Math.min(.1,Math.max(0,dt||.016)),reduced=!!H.session?.reduced,reading=H.gardenPoems?.reading,speaks=reading?.p.place==='alongside'&&H.narrative.current?.id===reading.wait,who=speaks?reading.p.who?.[reading.at]||'ab':'';
+   L.clock+=step*(reduced?.1:1);
+   const pair=reading?.p.id==='two-lights-inside-the-root'?reading:null,met=!!pair&&pair.p.who.indexOf('ab')<=pair.at;if(met)L.together=45;else if(L.together>0)L.together-=step;const close=L.together>0;
+   const q=1-Math.exp(-step*1.8);L.glowA=ease(L.glowA,who.includes('a')?1:who?.3:.55,q);L.glowB=ease(L.glowB,who.includes('b')?1:who?.3:.55,q);L.meet=ease(L.meet,close?1:who==='ab'?.35:0,1-Math.exp(-step*.6));
+   if(j?.phase==='surface')pearls(g,step,close,pair,reduced);else L.near=1e9;
+   const e=j?.activeEntrance,room=e?.room;if(!room?.group||!room.connectionRoots||e.portal.group!==0||e.portal.fifth||e.portal.blue||!['descending','roots','ascending'].includes(j.phase)){L.shown=0;return;}
+   let R=L.rooms.get(room);if(!R){R=build(room);L.rooms.set(room,R);prepare(g,R.group,true);L.a=4;L.b=5.6;}
+   L.shown=ease(L.shown,j.phase==='roots'?1:.4,1-Math.exp(-step*.8));
+   // resting: one a little ahead of the other, wandering; in their poem they come nearer line by line; at the end they are side by side
+   const gap=close?0:pair?1.5-.2*pair.at:who==='ab'?.7:1.7,mid=4.8+(reduced?0:.25*Math.sin(L.clock*.11)),drift=reduced||close?0:.2*Math.sin(L.clock*.23),k=1-Math.exp(-step*.4);
+   L.a=ease(L.a,mid-gap*.5+drift,k);L.b=ease(L.b,mid+gap*.5-drift,k);
+   // coming closer and giving space, slowly; in their poem nearer line by line, nearest when they meet
+   L.close=ease(L.close,close?.8:pair?.2+.08*pair.at:reduced?0:.1+.5*Math.sin(L.clock*.24),1-Math.exp(-step*.5));
+   R.sides.forEach((s,i)=>{const t=i?L.b:L.a,glow=(i?L.glowB:L.glowA)*L.shown*(1+(reduced?0:.07*Math.sin(L.clock*1.6+i*2.1)));centre(s,t,s.u.at.value);s.shell.position.copy(s.mesh.position);s.u.glow.value=glow*1.15;s.u.time.value=L.clock;s.shell.visible=s.mesh.visible;});
+   const c=R.crossing;c.one.value.copy(R.sides[0].u.at.value);c.other.value.copy(R.sides[1].u.at.value);c.one.value.y+=.2;c.other.value.y+=.2;c.meet.value=L.meet*L.shown*.9;c.time.value=L.clock;
+  }catch(x){if(!L.error){L.error=String(x);console.warn('HAGEN two lights',x);}}
+ };
+})();
+// Blue mycelium beneath the garden, entered through a blue opening in the ground: translucent blue roots arch over an underground path, lit from inside by fine filaments, with signals
+// travelling through them, threads hanging between the arches, a net of filaments across the path, drifting motes and two clear organisms.
+// It answers to sound and thins into the mist. 26 Dec: part of Hagen for every visitor; ?bluemycelium=0 = without it.
+(()=>{
+ let q=location.search;try{q+='&'+parent.location.search;}catch{}if(/[?&]bluemycelium=0\b/.test(q))return;
+ const T=THREE,B=H.blueMycelium={built:false,error:null,z0:-46,z1:-62,level:0,depth:30,inside:false,fade:0,shift:false};
+ // 26 Dec: a real sixth way down, with
+ // the descent, room and particle roots of the others, turned blue in the final colour step (warm amber light is kept warm). The amber thread, the
+ // answer to sound, the two clear organisms and the hanging threads come along into its room. ?bluepassage=old = the blue tunnel as before
+ const roots=!/[?&]bluepassage=old\b/.test(q),G=new T.Vector4(0,.6,0,0);
+ if(roots){H.blueRoots={z:-48.6,side:-1,encounter:ROOT_ENCOUNTERS.length,grade:G};ROOT_ENCOUNTERS.push({id:'blue',no:'Blått mycel',en:'Blue mycelium',color:'#6f9fe8'});H.experience.encounters.blue??={growth:0,visits:0};
+  const prep=H.prepareProjectionComposite;H.prepareProjectionComposite=m=>{prep?.(m);if(!m?.fragmentShader?.includes('#include <colorspace_fragment>')||m.uniforms.blueGrade)return;m.uniforms.blueGrade={value:G};
+   m.fragmentShader='uniform vec4 blueGrade;\n'+m.fragmentShader.replace('#include <colorspace_fragment>',`if(blueGrade.x>.001){vec3 bc=gl_FragColor.rgb;float bl=dot(bc,vec3(.2126,.7152,.0722)),mx=max(bc.r,max(bc.g,bc.b)),mn=min(bc.r,min(bc.g,bc.b)),sat=(mx-mn)/max(mx,.001);
+    float warm=smoothstep(.5,.75,sat)*step(bc.b,bc.g)*step(bc.g*.85,bc.r)*smoothstep(.03,.1,mx);
+    vec3 tone=mix(mix(vec3(.12,.22,.85),vec3(.06,.50,1.),blueGrade.y),vec3(.66,.86,1.),smoothstep(.16,.62,bl));tone*=min(1.,bl*1.55)/max(.02,dot(tone,vec3(.2126,.7152,.0722)))*(1.+.18*blueGrade.z);
+    gl_FragColor.rgb=mix(bc,clamp(tone,0.,1.),blueGrade.x*.94*(1.-warm));}\n#include <colorspace_fragment>`);};
+  const gpu=H.prepareRootGPU;H.prepareRootGPU=(g,e)=>{try{if(e?.portal?.blue&&e.room?.group&&!e.blueRoom)e.blueRoom=furnish(e);}catch(err){if(!B.error){B.error=String(err);console.warn('HAGEN blue room',err);}}return gpu?.(g,e);};}
+ const U={time:{value:0},flow:{value:0},level:{value:0},calm:{value:.6},beat:{value:0},fogDensity:{value:.07},scale:{value:432}};
+ // her own poems for the blue mycelium (from her brief of 13 Dec), and her Christmas and family poems: read while walking under its arches
+ const P=H.gardenPoems;if(P){const mine=[["blue-the-voice-beneath-the-soil", "The Voice Beneath the Soil", "blue", "", ["It took me twenty years\nto discover that the voice beneath the soil\nwas not my own.", "I mistook repetition for truth,\ninheritance for identity,\nand silence for belonging.", "Every time I grew,\nsomething called me back\nto the shape it remembered."]], ["blue-unrecognised-growth", "Unrecognised Growth", "blue", "", ["I brought them flowers.\nThey remembered me as a seed.", "I brought them branches.\nThey reminded me of the winter\nwhen I could barely stand.", "How tall must a tree become\nbefore someone stops calling it broken?"]], ["blue-inheritance", "Inheritance", "blue", "", ["Some roots carry water.\nOthers carry warnings.", "Generations of women\nlearning to make themselves smaller,\nmistaking control for shelter\nand obedience for peace.", "I inherited the soil.\nMust I inherit the silence?"]], ["blue-self-sufficient", "Self-Sufficient", "blue", "", ["I am not growing away from you\nbecause I have forgotten where I came from.", "I am growing because I remember.", "I want to reach a place\nwhere sunlight is not a reward,\nwhere water is not a negotiation,\nwhere existence requires no explanation."]], ["blue-who-are-you-without-your-roots", "Who Are You Without Your Roots?", "blue", "", ["Perhaps I am not without them.", "Perhaps I am simply learning\nwhich roots to nourish,\nwhich to untangle,\nand which no longer need\nto determine the direction of my growth."]], ["blue-the-new-root", "The New Root", "blue", "", ["Beneath the old root\nsomething softer began.", "Not a tree.\nNot a command.\nNot a voice demanding I return.", "A filament.\nA pulse.\nA quiet intelligence\nlearning the dark without fear."]], ["blue-counter-inheritance", "Counter-Inheritance", "blue", "", ["I was told roots meant belonging.\nBut some roots only bind.", "So I began another underground:\nthread by thread,\nsignal by signal,\na language that did not punish me for growing."]], ["blue-mycelium-as-chosen-kinship", "Mycelium as Chosen Kinship", "blue", "", ["The old root fed on obedience.\nThe mycelium feeds on contact.", "It does not ask me to become smaller.\nIt does not call shame by my name.", "It reaches sideways,\nfinds others,\ncarries what the old tree never could:", "warning,\nmemory,\ncare."]], ["blue-survival-intelligence", "Survival Intelligence", "blue", "", ["In the places where nothing could bloom,\nsomething still learned to listen.", "White-gold threads through dark soil,\ntranslating ruin into signal,\nloneliness into pattern,\nsurvival into form."]], ["blue-becoming-your-own-system", "Becoming Your Own System", "blue", "", ["I am not rootless.\nI am rerouting.", "I am building a body beneath the garden\nthat does not depend\non the permission of the old tree."]], ["blue-bright-as-refusal", "Bright as Refusal", "blue", "", ["There was a voice in my childhood\nthat settled into the soil.", "It told us what we were worth.\nIt kept generations close to the ground.", "But under that voice\nanother life was already forming:", "mycelium,\nsmall as instinct,\nbright as refusal.", "Not inherited.\nMade."]], ["blue-mycelium-root", "Mycelium Root", "blue", "", ["Beneath the root that named me,\nanother network formed.", "Not a trunk.\nNot a lineage of commands.\nNot the old voice\nthreading shame through every vein.", "This was smaller at first:", "a filament,\na flicker,\na white-gold listening in the dark.", "Where the old root tightened,\nthis one spread.", "Where the old root repeated,\nthis one translated.", "It carried no orders.\nOnly signals:", "danger here,\nwater there,\nlife still possible.", "I thought survival meant enduring\nwhat had already grown in me.", "I know now\nsurvival can also mean rerouting.", "Making new underground.\nFinding connection without captivity.\nBuilding a body beneath the garden\nthat does not confuse control with care.", "I am not without roots.\nI am growing another kind."]]];
+  for(const [id,title,place,when,verses] of mine)if(!P.poems.some(p=>p.id===id))P.poems.push({id,title,place,when,items:verses.map((text,i)=>({id:'verse.'+id+'.'+i,line:[text,text,'',''],kind:'poem'}))});
+  for(const p of P.poems)if(['winter-an-unfinished-christmas','garden-the-things-we-carry'].includes(p.id))p.place='blue';}
+ const fade='float fog=exp(-fogDensity*fogDensity*vD*vD*.6);';
+ const hash=n=>earthlineHash(n*13.7+5.1);
+ // the root: dark blue body, brighter at the rim, fine threads running inside it, and signals travelling along the threads
+ const rootMat=new T.ShaderMaterial({name:'Blue mycelium root',uniforms:U,transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,
+  vertexShader:`varying vec2 vUv;varying vec3 vN,vV;varying float vD;void main(){vUv=uv;vec4 w=modelMatrix*vec4(position,1.);vN=normalize(mat3(modelMatrix)*normal);vV=normalize(cameraPosition-w.xyz);vec4 mv=viewMatrix*w;vD=-mv.z;gl_Position=projectionMatrix*mv;}`,
+  fragmentShader:`uniform float time,flow,level,calm,fogDensity;varying vec2 vUv;varying vec3 vN,vV;varying float vD;
+   float h(float n){return fract(sin(n*91.7)*43758.5);}
+   void main(){float facing=abs(dot(normalize(vN),normalize(vV))),rim=pow(1.-facing,2.4),u=vUv.x,v=vUv.y;
+    float a=v*7.+.35*sin(u*23.+time*.25)+.2*sin(u*61.),b=v*11.+.5*sin(u*17.-time*.2)+1.3;
+    float th=pow(abs(sin(a*3.14159)),220.)+.45*pow(abs(sin(b*3.14159)),320.);
+    float lane=floor(a+.5),ph=fract(u*2.2-flow*(.09+.05*h(lane))+h(lane+3.)),bead=exp(-pow((ph-.5)*36.,2.))*pow(abs(sin(a*3.14159)),30.);
+    float inner=.35+.65*facing;
+    vec3 col=vec3(.006,.018,.05)*(.25+1.6*rim)+mix(vec3(.3,.4,.6),vec3(.1,.74,1.),calm)*th*inner*(.7+1.5*level)+mix(vec3(.72,.78,.9),vec3(.78,.98,1.),calm)*bead*(2.+3.*level);
+    ${fade}gl_FragColor=vec4(col*fog,1.);}`});
+ // hanging threads, the filament net on the path and the motes share one point and line look
+ const lineMat=new T.ShaderMaterial({name:'Blue mycelium threads',uniforms:U,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+  vertexShader:`uniform float time,level;attribute float sway,seed;varying float vD,vA,vS;void main(){vec3 p=position;p.x+=sin(time*.7+seed*6.)*(.06+.12*level)*sway;p.z+=cos(time*.5+seed*4.)*(.04+.08*level)*sway;vA=1.-.6*sway;vS=seed;vec4 mv=modelViewMatrix*vec4(p,1.);vD=-mv.z;gl_Position=projectionMatrix*mv;}`,
+  fragmentShader:`uniform float time,level,calm,fogDensity;varying float vD,vA,vS;void main(){float pulse=.55+.45*sin(time*.8+vS*20.);${fade}gl_FragColor=vec4(mix(vec3(.3,.38,.55),vec3(.12,.62,.98),calm)*vA*(.22+.18*pulse+.35*level)*fog,1.);}`});
+ const beadMat=new T.ShaderMaterial({name:'Blue mycelium signals',uniforms:U,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+  vertexShader:`uniform float flow,level,scale;attribute float along,seed;varying float vA,vD;void main(){float ph=fract(along*4.-flow*(.09+.06*seed)+seed*7.);vA=(.25+exp(-pow((ph-.5)*9.,2.)))*(1.+1.4*level);vec4 mv=modelViewMatrix*vec4(position,1.);vD=-mv.z;gl_PointSize=clamp((.1+.06*seed)*scale/max(.1,vD),1.5,44.)*(.6+.4*min(1.,vA));gl_Position=projectionMatrix*mv;}`,
+  fragmentShader:`uniform float fogDensity,calm;varying float vA,vD;void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;${fade}gl_FragColor=vec4((mix(vec3(.45,.55,.72),vec3(.25,.78,1.),calm)*(1.-d)*(1.-d)+vec3(.9,.98,1.)*pow(1.-d,8.))*vA*fog,1.);}`});
+ const moteMat=new T.ShaderMaterial({name:'Blue mycelium motes',uniforms:U,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+  vertexShader:`uniform float time,scale;attribute float seed;varying float vA,vD;void main(){vec3 p=position;p.y+=mod(time*.06*(.5+seed),2.2)-1.1;p.x+=sin(time*.3+seed*9.)*.15;vA=.35+.65*fract(seed*7.3);vec4 mv=modelViewMatrix*vec4(p,1.);vD=-mv.z;gl_PointSize=clamp(.025*scale/max(.1,vD),1.,6.);gl_Position=projectionMatrix*mv;}`,
+  fragmentShader:`uniform float fogDensity,level;varying float vA,vD;void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;${fade}gl_FragColor=vec4(vec3(.35,.7,1.)*(1.-d*d)*vA*(.5+.5*level)*fog,1.);}`});
+ const orbMat=new T.ShaderMaterial({name:'Blue mycelium organism',uniforms:U,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+  vertexShader:`varying vec3 vN,vV,vP;varying float vD;void main(){vP=position;vec4 w=modelMatrix*vec4(position,1.);vN=normalize(mat3(modelMatrix)*normal);vV=normalize(cameraPosition-w.xyz);vec4 mv=viewMatrix*w;vD=-mv.z;gl_Position=projectionMatrix*mv;}`,
+  fragmentShader:`uniform float time,level,fogDensity;varying vec3 vN,vV,vP;varying float vD;void main(){float rim=pow(1.-abs(dot(normalize(vN),normalize(vV))),2.);float vein=pow(abs(sin(atan(vP.z,vP.x)*6.+vP.y*9.+time*.3)),40.);${fade}gl_FragColor=vec4((vec3(.25,.55,.9)*rim*.9+vec3(.4,.75,1.)*vein*.25*(1.+level))*fog,1.);}`});
+ // the passage below repeats every L metres along its own gently winding line, so walking on it never reaches an end
+ const L=24,PER=8,GAP=L/PER,REP=4,TAU=Math.PI*2;let X0=0,Y0=0;B.oldMush=(()=>{try{return /[?&]bluemush=old\b/.test(location.search+'&'+parent.location.search);}catch{return /[?&]bluemush=old\b/.test(location.search);}})();const ground0=(x,z)=>gardenWorldHeight(x,z);
+ const tp=z=>X0+.8*Math.sin(TAU*(z-B.z0)/L);
+ const ground=(x,z)=>Y0+.25*Math.sin(2*TAU*(z-B.z0)/L)+.08*Math.sin((x-tp(z))*1.3+TAU*(z-B.z0)/L);
+ const zA=()=>B.z0+4.8,zB=()=>B.z0-REP*L;
+ // the same place in every repeat of the passage, within the built stretch
+ const copies=(zl,f)=>{for(let k=-1;k<REP;k++){const z=B.z0-zl-k*L;if(z<=zA()-.4&&z>=zB()+.4)f(z,k);}};
+ function tube(group,pts,r,seg,beads){const c=new T.CatmullRomCurve3(pts);const m=new T.Mesh(new T.TubeGeometry(c,seg,r,10,false),rootMat);m.frustumCulled=false;group.add(m);if(beads){for(let i=0;i<=beads;i++){const t=i/beads;B.bp.push(...c.getPoint(t).toArray());B.ba.push(t);B.bs.push(B.seedN);}B.seedN=hash(B.bp.length);}return c;}
+ // a mushroom of travelling particles like the golden ones, in blue, standing over the opening in the ground
+ function mushroom(x,y,z){
+  let seed=104729;const R=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+  const n=H.phonePictures?.on?1300:2900,way=new Float32Array(n*4),pos=new Float32Array(n*3);
+  for(let i=0;i<n;i++){const kind=i<n*.52?0:i<n*.69?1:2,u=R(),turn=kind?R()*TAU:Math.floor(R()*56)/56*TAU,out=kind?Math.sqrt(R())*.96:R()*.96,speed=[.022,.05,.016][kind]*(.6+R()*.8);way.set([u,turn,kind+out,speed],i*4);pos.set([0,1.4,0],i*3);}
+  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(pos,3));geo.setAttribute('way',new T.BufferAttribute(way,4));geo.boundingSphere=new T.Sphere(new T.Vector3(0,1.4,0),2);
+  const m=new T.ShaderMaterial({name:'Blue mycelium mushroom',transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:U,
+   vertexShader:`uniform float time,scale,level;attribute vec4 way;varying float alpha;void main(){
+    float u=fract(way.x+time*way.w*(1.+.8*level)),kind=floor(way.z),keep=fract(way.z),turn,r;vec3 p;
+    if(kind<.5){r=(.12+sin(u*2.827)*(1.05+sin(way.y*3.)*.45))*(.97+keep*.04);turn=way.y+sin(u*4.+way.y)*.36;p=vec3(cos(turn)*r,2.8-u*2.65,sin(turn)*r);}
+    else if(kind<1.5){r=(.03+pow(max(0.,sin(u*3.1416)),.8)*.2)*keep;turn=way.y+time*.22+u*5.;p=vec3(cos(turn)*r,.12+u*2.7,sin(turn)*r);}
+    else{float d=1.-u;r=(.12+sin(d*2.827)*.95)*keep*(1.+.12*level);turn=way.y+time*.07+u*2.4;p=vec3(cos(turn)*r+sin(time*.4+way.y*5.)*.03,2.8-d*2.65,sin(turn)*r+cos(time*.35+way.y*7.)*.03);}
+    vec4 mv=modelViewMatrix*vec4(p,1.);float far=max(.1,-mv.z),size=(.013+.013*fract(way.y*13.7))*(1.+level*.7)*scale/far;
+    alpha=smoothstep(0.,.07,u)*smoothstep(1.,.93,u)*(BLUEGLOW+level*.6)*(.7+.3*sin(time*.9+way.y*9.))*exp(-far*.033)*min(1.,size*size);
+    gl_PointSize=clamp(size,1.,9.);gl_Position=projectionMatrix*mv;}`.replace('BLUEGLOW',B.oldMush?'.95':'.5'),
+   fragmentShader:`uniform float calm;varying float alpha;void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;gl_FragColor=vec4(mix(mix(vec3(.3,.42,.8),vec3(.12,.55,1.),calm),vec3(.8,.92,1.),.12)*1.3,(1.-d*d)*alpha);}`});
+  const p=new T.Points(geo,m);p.name='Blue mushroom over the way down';p.position.set(x,y,z);p.scale.setScalar(1.15);p.onBeforeRender=r=>{U.scale.value=r.domElement.height*.5;};if(B.oldMush)return p;
+  // 25 Dec: built like the golden mushrooms, at their size. ?bluemush=old = the particle cloud as before
+  const body=new T.Group();body.name='Blue mushroom over the way down';body.position.set(x,y,z);body.scale.setScalar(.92);p.position.set(0,0,0);p.scale.setScalar(1);body.add(p);
+  const blue=new T.Color('#6f9fe8'),pale=new T.Color('#bcd6ff');
+  const skin=new T.ShaderMaterial({name:'Blue mushroom skin',transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,uniforms:{...U,tint:{value:blue}},
+   vertexShader:`varying vec3 vN,vV;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);vN=normalMatrix*normal;vV=-mv.xyz;gl_Position=projectionMatrix*mv;}`,
+   fragmentShader:`uniform vec3 tint;uniform float level,time;varying vec3 vN,vV;void main(){float f=1.-abs(dot(normalize(vN),normalize(vV)));gl_FragColor=vec4(tint*(pow(f,2.4)*.32+.025)*(1.+.8*level)*(.9+.1*sin(time*.7)),1.);}`});
+  const stem=[];for(let i=0;i<=26;i++){const t=i/26;stem.push(new T.Vector2(.04+Math.pow(Math.sin(t*Math.PI),.8)*.21,.12+2.7*t));}
+  const capP=[];for(let i=0;i<=25;i++){const t=i/25;capP.push(new T.Vector2(.04+t*1.18,2.66-Math.sin(t*Math.PI*.58)*.75));}
+  body.add(new T.Mesh(new T.LatheGeometry(stem,32),skin),new T.Mesh(new T.LatheGeometry(capP,40),skin));
+  const lines=[];for(let j=0;j<56;j++){const ph=j/56*TAU;for(let k=0;k<26;k++)for(const t of [k/26,(k+1)/26]){const r=.12+Math.sin(t*Math.PI*.9)*(1.05+Math.sin(ph*3)*.45),a=ph+Math.sin(t*4+ph)*.36;lines.push(Math.cos(a)*r,2.8-t*2.65,Math.sin(a)*r);}}
+  const lg=new T.BufferGeometry();lg.setAttribute('position',new T.Float32BufferAttribute(lines,3));body.add(new T.LineSegments(lg,new T.LineBasicMaterial({color:blue.clone().lerp(pale,.35),transparent:true,opacity:.16,blending:T.AdditiveBlending,depthWrite:false})));
+  const dust=[];for(let i=0;i<1400;i++){const t=R(),a=R()*TAU,r=i%3===0?.04+Math.pow(Math.sin(t*Math.PI),.8)*.22:.04+t*1.18,yy=i%3===0?.12+t*2.7:2.66-Math.sin(t*Math.PI*.58)*.75;dust.push(Math.cos(a)*r,yy,Math.sin(a)*r);}
+  const dg=new T.BufferGeometry();dg.setAttribute('position',new T.Float32BufferAttribute(dust,3));const spore=H.garden?.softSporeTexture||null;body.add(new T.Points(dg,new T.PointsMaterial({color:pale,size:.024,map:spore,alphaTest:.02,transparent:true,opacity:.4,blending:T.AdditiveBlending,depthWrite:false})));
+  // small round mushrooms of threads around its foot, like those beside the golden ones
+  for(let k=0;k<5;k++){const r=.15+R()*.3,a=R()*TAU,d=1.05+R()*.9,cx=Math.cos(a)*d,cz=Math.sin(a)*d,rl=[];for(let j=0;j<18;j++){const ph=j/18*TAU;for(let q=0;q<10;q++)for(const t of [q/10,(q+1)/10]){const th=t*Math.PI*.5;rl.push(cx+Math.cos(ph)*Math.sin(th+.05)*r,Math.cos(th)*r*.6,cz+Math.sin(ph)*Math.sin(th+.05)*r);}}
+   const rg=new T.BufferGeometry();rg.setAttribute('position',new T.Float32BufferAttribute(rl,3));const round=new T.LineSegments(rg,new T.LineBasicMaterial({color:pale,transparent:true,opacity:.22,blending:T.AdditiveBlending,depthWrite:false}));round.position.y=ground0(x+cx*.92,z+cz*.92)-y+.02;body.add(round);}
+  return body;}
+ // its own place: beside the path where nothing else stands (trees, entrances, golden mushrooms, ponds, the brook), close to where the passage begins
+ function ownPlace(g){const ch=g.chunks?.get(0),water=H.hydrology;let best=null;
+  const trees=ch?.trees||[],portals=(ch?.portals||[]).map(q=>[q.x,q.z,2.4]),figures=(ch?.figures||[]).map(f=>[f.body.position.x,f.body.position.z,2.9]),pools=(ch?.pools||[]).map(q=>[q.x,q.z,2.8]),rounds=(ch?.groups?.['08_MEMBRANES']?.children||[]).filter(o=>o.isMesh).map(o=>[o.position.x,o.position.z,1.5]);
+  for(let z=-43.5;z>=-57;z-=.5)for(const off of [-3.3,-2.9,-2.5,-2.1,2.1,2.5,2.9,3.3]){const x=gardenWorldPath(z)+off;let room=9;
+   for(const t of trees)room=Math.min(room,Math.hypot(x-t.x,z-t.z)-(t.r||.3)-1.4);
+   for(const [qx,qz,r] of [...portals,...figures,...pools,...rounds])room=Math.min(room,Math.hypot(x-qx,z-qz)-r);
+   if(water)for(const side of [-1,1])try{room=Math.min(room,Math.abs(x-water.river(z,side))-water.width(z)-1.4);}catch{}
+   const score=Math.min(room,2.5)-Math.abs(z+47)*.04;if(!best||score>best.score)best={x,z,score,room};}
+  B.place0=best;return best&&best.room>0?best:{x:gardenWorldPath(-47.5)-2.6,z:-47.5};}
+ // the room below the blue opening: hanging threads, the amber thread along the left side, the two clear organisms
+ const amberMat=()=>new T.ShaderMaterial({name:'Blue mycelium amber thread',uniforms:U,transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,
+  vertexShader:`varying vec2 vUv;varying vec3 vN,vV;varying float vD;void main(){vUv=uv;vec4 w=modelMatrix*vec4(position,1.);vN=normalize(mat3(modelMatrix)*normal);vV=normalize(cameraPosition-w.xyz);vec4 mv=viewMatrix*w;vD=-mv.z;gl_Position=projectionMatrix*mv;}`,
+  fragmentShader:`uniform float time,flow,level,fogDensity;varying vec2 vUv;varying vec3 vN,vV;varying float vD;void main(){float f=abs(dot(normalize(vN),normalize(vV))),core=pow(f,1.5),ph=fract(vUv.x-flow*.05),glow=exp(-pow((ph-.5)*10.,2.));
+   ${fade}gl_FragColor=vec4(vec3(.95,.44,.11)*(core*(.22+.14*sin(time*.6+vUv.x*12.))+glow*.75)*(1.+.35*level)*fog,1.);}`});
+ function furnish(e){
+  const group=new T.Group();group.name='Blue mycelium in its room';e.room.group.add(group);for(const m of [lineMat,orbMat])m.userData.v47KeepTunnelColours=true;const C=z=>{try{return H.rootPassageCenter(e,z)||0;}catch{return 0;}};
+  const hang=[],sw=[],sd=[];for(let s=0;s<96;s++){const z=3-hash(s+800)*34,side=hash(s+801)<.5?-1:1,x=C(z)+side*(.6+hash(s+802)*1.7),y=2.4+hash(s+803)*1.2,d=.5+1.5*hash(s+804),k0=hash(s+805);
+   for(let k=0;k<6;k++){const a=k/6,b=(k+1)/6;hang.push(x,y-d*a,z,x,y-d*b,z);sw.push(a,b);sd.push(k0,k0);}}
+  const hg=new T.BufferGeometry();hg.setAttribute('position',new T.Float32BufferAttribute(hang,3));hg.setAttribute('sway',new T.Float32BufferAttribute(sw,1));hg.setAttribute('seed',new T.Float32BufferAttribute(sd,1));
+  const threads=new T.LineSegments(hg,lineMat);threads.name='Blue mycelium hanging threads';threads.frustumCulled=false;group.add(threads);
+  const pts=[];for(let s=0;s<=42;s++){const z=3.5-s*.9,ph=s*.35;pts.push(new T.Vector3(C(z)-2.2-.25*Math.sin(ph*.8),1.5+.6*Math.sin(ph*.9)+.2*Math.sin(ph*2.3),z));}
+  const amber=new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts),220,.022,8,false),amberMat());amber.material.userData.v47KeepTunnelColours=true;amber.name='Blue mycelium amber thread';amber.frustumCulled=false;group.add(amber);
+  for(const [side,z] of [[-1,-4.5],[1,-14]]){const o=new T.Mesh(new T.SphereGeometry(.42,28,18),orbMat);o.name='Blue mycelium organism';o.position.set(C(z)+side*1.6,.45,z);o.frustumCulled=false;group.add(o);}
+  return group;}
+ // the opening of the sixth way down, at the place the garden gave it: a ring of blue threads around the real hole, and the blue mushroom beside it,
+ // away from the path so the way down passes it
+ function buildRoots(g){
+  const ch=g.chunks?.get(0),p=(ch?.portals||[]).find(q=>q.blue);if(!p)return;
+  const top=(x,z)=>gardenWorldHeight(x,z),ox=p.x,oz=p.z+(ch.offset||0),out=Math.sign(ox-gardenWorldPath(oz))||-1,op=[],os=[],od=[];
+  for(let s=0;s<170;s++){const a=hash(s+500)*TAU,r1=1.62+.55*hash(s+501),r2=r1+.18+.4*hash(s+502),a2=a+(hash(s+503)-.5)*.5;
+   op.push(ox+Math.cos(a)*r1,top(ox+Math.cos(a)*r1,oz+Math.sin(a)*r1)+.03,oz+Math.sin(a)*r1,ox+Math.cos(a2)*r2,top(ox+Math.cos(a2)*r2,oz+Math.sin(a2)*r2)+.03,oz+Math.sin(a2)*r2);os.push(0,0);od.push(hash(s+504),hash(s+504));}
+  const og=new T.BufferGeometry();og.setAttribute('position',new T.Float32BufferAttribute(op,3));og.setAttribute('sway',new T.Float32BufferAttribute(os,1));og.setAttribute('seed',new T.Float32BufferAttribute(od,1));
+  const opening=new T.Group();opening.name='The way down into the blue mycelium';const ring=new T.LineSegments(og,lineMat);ring.frustumCulled=false;opening.add(ring);
+  const rp=[],ra=[],rs=[];for(let s=0;s<110;s++){const a=s/110*TAU,rr=1.78+.06*Math.sin(s*1.7);rp.push(ox+Math.cos(a)*rr,top(ox+Math.cos(a)*rr,oz+Math.sin(a)*rr)+.05,oz+Math.sin(a)*rr);ra.push(s/110);rs.push(.4);}
+  const rg=new T.BufferGeometry();rg.setAttribute('position',new T.Float32BufferAttribute(rp,3));rg.setAttribute('along',new T.Float32BufferAttribute(ra,1));rg.setAttribute('seed',new T.Float32BufferAttribute(rs,1));const rim=new T.Points(rg,beadMat);rim.frustumCulled=false;opening.add(rim);
+  const mx=p.mush?p.mush.x:ox+out*2.5,mz=p.mush?p.mush.z+(ch.offset||0):oz-.8;opening.add(mushroom(mx,top(mx,mz)+.1,mz));g.scene.add(opening);B.opening={x:ox,z:oz,group:opening,mushroom:{x:mx,z:mz}};B.roots=true;B.built=true;
+ }
+ function build(g){
+  if(roots)return buildRoots(g);
+  X0=gardenWorldPath(B.z0);Y0=gardenWorldHeight(X0,B.z0)-B.depth;
+  const group=new T.Group();group.name='Blue mycelium beneath the garden';B.bp=[];B.ba=[];B.bs=[];B.seedN=.3;
+  const hang=[],hangSway=[],hangSeed=[];const net=[],netSway=[],netSeed=[];
+  for(let i=0;i<PER;i++){const zl=i*GAP+(hash(i)-.5)*.8;copies(zl,z=>{
+   const x0=tp(z),w=2.5+.4*hash(i+9),top=3.3+.6*hash(i+17),lean=(hash(i+23)-.5)*.8;
+   const P=(dx,dy,dz)=>new T.Vector3(x0+dx,ground(x0+dx,z+dz)+dy,z+dz);
+   const arch=[P(-w,-.05,.2),P(-w-.35,1.1,.35),P(-w+.25,2.4,.1),P(-.8+lean,top,0),P(.9+lean,top-.15,-.15),P(w-.2,2.3,-.1),P(w+.35,1.,-.3),P(w,-.05,-.2)];
+   const c=tube(group,arch,.15+.04*hash(i+3),120,60);
+   // companion strands wound around the main root, and a curl rising from its shoulder
+   for(const k of [1,2]){const pts=[];for(let s=0;s<=24;s++){const t=s/24,p=c.getPoint(t),a=t*18+k*2.1;pts.push(p.clone().add(new T.Vector3(Math.cos(a)*.17,Math.sin(a)*.17,Math.sin(a*.7)*.1)));}tube(group,pts,.035,140,k===1?40:0);}
+   const sh=c.getPoint(.32+.36*hash(i+31)),curl=[];for(let s=0;s<=16;s++){const t=s/16,a=t*5.5+i;curl.push(sh.clone().add(new T.Vector3(Math.cos(a)*.5*(1-t*.6)+t*.3,t*1.1,Math.sin(a)*.4*(1-t*.6))));}tube(group,curl,.06,60,20);
+   // threads hanging from the arch
+   for(let s=0;s<16;s++){const p=c.getPoint(.25+.5*hash(i*31+s)),d=.5+1.4*hash(i*17+s),sd=hash(i*7+s*3);for(let k=0;k<6;k++){const a=k/6,b=(k+1)/6;hang.push(p.x,p.y-d*a,p.z,p.x,p.y-d*b,p.z);hangSway.push(a,b);hangSeed.push(sd,sd);}}
+  });}
+  // long roots along both sides of the path, low over the ground, one stretch per repeat
+  for(let kk=-1;kk<REP;kk++)for(const side of [-1,1])for(let k=0;k<3;k++){const pts=[];for(let s=0;s<=16;s++){const zl=s*L/16,z=B.z0-zl-kk*L,ph=TAU*zl/L,x=tp(z)+side*(1.5+.55*k+.25*Math.sin(ph*3+k)),y=ground(x,z)+.08+.1*k+.06*Math.sin(ph*4+k);pts.push(new T.Vector3(x,y,z));}
+   if(pts[0].z>zA()||pts[16].z<zB())continue;tube(group,pts,.05+.03*k,60,14);}
+  // the filament net on the path
+  const step=L/60;for(let s=0;s<14;s++){const sd=hash(s+61),o=(hash(s+40)-.5)*2.6,f=hash(s+41)*6;const lat=z=>{const ph=TAU*(z-B.z0)/L;return o+.3*Math.sin(ph*2+f)+.15*Math.sin(ph*5+s);};
+   for(let z=zA()-1;z>zB()+1;z-=step){const z2=z-step,xa=tp(z)+lat(z),xb=tp(z2)+lat(z2);net.push(xa,ground(xa,z)+.035,z,xb,ground(xb,z2)+.035,z2);netSway.push(0,0);netSeed.push(sd,sd);}}
+  for(let s=0;s<120;s++)copies(hash(s+90)*L,z=>{const xa=tp(z)+(hash(s+91)-.5)*3.2,xb=xa+(hash(s+92)-.5)*1.2,zb=z+(hash(s+93)-.5)*.9;net.push(xa,ground(xa,z)+.03,z,xb,ground(xb,zb)+.03,zb);netSway.push(0,0);netSeed.push(hash(s+94),hash(s+94));});
+  const lines=(pos,sw,sd)=>{const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('sway',new T.Float32BufferAttribute(sw,1));geo.setAttribute('seed',new T.Float32BufferAttribute(sd,1));const l=new T.LineSegments(geo,lineMat);l.frustumCulled=false;group.add(l);};
+  lines(hang,hangSway,hangSeed);lines(net,netSway,netSeed);
+  const bead=new T.BufferGeometry();bead.setAttribute('position',new T.Float32BufferAttribute(B.bp,3));bead.setAttribute('along',new T.Float32BufferAttribute(B.ba,1));bead.setAttribute('seed',new T.Float32BufferAttribute(B.bs,1));
+  const beads=new T.Points(bead,beadMat);beads.frustumCulled=false;beads.onBeforeRender=r=>{U.scale.value=r.domElement.height*.5;};group.add(beads);
+  const mp=[],ms=[],nm=H.phonePictures?.on?140:360;for(let s=0;s<nm;s++)copies(hash(s+300)*L,z=>{const x=tp(z)+(hash(s+301)-.5)*6;mp.push(x,ground(x,z)+.3+hash(s+302)*3.4,z);ms.push(hash(s+303));});
+  const mg=new T.BufferGeometry();mg.setAttribute('position',new T.Float32BufferAttribute(mp,3));mg.setAttribute('seed',new T.Float32BufferAttribute(ms,1));const motes=new T.Points(mg,moteMat);motes.frustumCulled=false;group.add(motes);
+  for(const [side,f] of [[-1,.3],[1,.7]])copies(f*L,z=>{const x=tp(z)+side*1.9,o=new T.Mesh(new T.SphereGeometry(.42,28,18),orbMat);o.position.set(x,ground(x,z)+.4,z);group.add(o);});
+  // one warm amber thread, winding along the left wall between the arches, a slow light moving through it
+  const amber=new T.ShaderMaterial({name:'Blue mycelium amber thread',uniforms:U,transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,
+   vertexShader:`varying vec2 vUv;varying vec3 vN,vV;varying float vD;void main(){vUv=uv;vec4 w=modelMatrix*vec4(position,1.);vN=normalize(mat3(modelMatrix)*normal);vV=normalize(cameraPosition-w.xyz);vec4 mv=viewMatrix*w;vD=-mv.z;gl_Position=projectionMatrix*mv;}`,
+   fragmentShader:`uniform float time,flow,level,fogDensity;varying vec2 vUv;varying vec3 vN,vV;varying float vD;void main(){float f=abs(dot(normalize(vN),normalize(vV))),core=pow(f,1.5),ph=fract(vUv.x-flow*.05),glow=exp(-pow((ph-.5)*10.,2.));
+    ${fade}gl_FragColor=vec4(vec3(.95,.58,.24)*(core*(.35+.25*sin(time*.6+vUv.x*12.))+glow*1.6)*(1.+.6*level)*fog,1.);}`});
+  for(let kk=-1;kk<REP;kk++){const pts=[];for(let s=0;s<=24;s++){const zl=s*L/24,z=B.z0-zl-kk*L,ph=TAU*zl/L,x=tp(z)-3.1-.35*Math.sin(ph*2+1.),y=ground(x,z)+1.7+.7*Math.sin(ph*3)+.25*Math.sin(ph*7);pts.push(new T.Vector3(x,y,z));}
+   if(pts[0].z>zA()||pts[24].z<zB())continue;const m=new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts),120,.022,8,false),amber);m.frustumCulled=false;group.add(m);}
+  // earth: dark soil and stone, lit blue where the arches stand, breathing with the sound; its grain repeats with the passage
+  const wall=new T.ShaderMaterial({name:'Blue mycelium earth',uniforms:{...U,z0:{value:B.z0},gap:{value:GAP},span:{value:L}},side:T.DoubleSide,
+   vertexShader:`uniform float beat;varying vec3 vW;varying float vD;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vec4 mv=viewMatrix*w;vD=-mv.z;gl_Position=projectionMatrix*mv;}`,
+   fragmentShader:`uniform float time,flow,level,calm,beat,fogDensity,z0,gap,span;varying vec3 vW;varying float vD;float h(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
+    float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
+    float G(vec3 p){return n3(p*1.6)*.6+n3(p*4.7)*.3+n3(p*13.)*.1;}
+    void main(){float zl=mod(vW.z-z0,span),w=zl/span;vec3 q=vec3(vW.x,vW.y,zl);float grain=(1.-w)*G(q)+w*G(q-vec3(0.,0.,span));
+     vec3 soil=mix(vec3(.01,.011,.013),vec3(.045,.039,.033),grain*grain);
+     float arch=pow(.5+.5*cos((vW.z-z0)/gap*6.2832),3.),wave=.5+.5*sin((vW.z-z0)/gap*6.2832*.5-flow*.6);
+     vec3 lit=soil+mix(vec3(.03,.036,.05),vec3(.005,.05,.1),calm)*(.12+.88*arch)*(.7+.3*wave)*(.7+1.4*level+1.6*beat)*(.3+.9*grain);
+     ${fade}gl_FragColor=vec4(lit*fog+vec3(.004,.01,.02)*(1.-fog),1.);}`}),wp=[],wi=[],RR=14,ws=L/40,s0=-8,s1=REP*40;
+  for(let s=s0;s<=s1;s++){const z=B.z0-s*ws,x0=tp(z),y0=ground(x0,z),ph=TAU*(z-B.z0)/L;for(let k=0;k<=RR;k++){const a=Math.PI*k/RR,x=x0-Math.cos(a)*(4.6+.4*Math.sin(ph*4+k)),y=(k===0||k===RR?ground(x,z)-.2:y0+Math.sin(a)*(5.2+.5*Math.sin(ph*3+k*1.3)));wp.push(x,y,z);if(s<s1&&k<RR){const i=(s-s0)*(RR+1)+k;wi.push(i,i+1,i+RR+1,i+1,i+RR+2,i+RR+1);}}}
+  const wg=new T.BufferGeometry();wg.setAttribute('position',new T.Float32BufferAttribute(wp,3));wg.setIndex(wi);const walls=new T.Mesh(wg,wall);walls.frustumCulled=false;group.add(walls);
+  const fp=[],fi=[],X=12;for(let s=s0;s<=s1;s++){const z=B.z0-s*ws,x0=tp(z);for(let k=0;k<=X;k++){const x=x0-4.8+9.6*k/X;fp.push(x,ground(x,z)-.02,z);if(s<s1&&k<X){const i=(s-s0)*(X+1)+k;fi.push(i,i+X+1,i+1,i+1,i+X+1,i+X+2);}}}
+  const fg=new T.BufferGeometry();fg.setAttribute('position',new T.Float32BufferAttribute(fp,3));fg.setIndex(fi);const floor=new T.Mesh(fg,wall);floor.frustumCulled=false;group.add(floor);
+  const mo=[],mz=[];for(let s=0;s<(H.phonePictures?.on?260:700);s++)copies(hash(s+700)*L,z=>{const x=tp(z)+(hash(s+701)-.5)*8.6;mo.push(x,ground(x,z)+.02+.08*hash(s+702),z);mz.push(hash(s+703)*.4);});
+  const mgeo=new T.BufferGeometry();mgeo.setAttribute('position',new T.Float32BufferAttribute(mo,3));mgeo.setAttribute('seed',new T.Float32BufferAttribute(mz,1));
+  const moss=new T.Points(mgeo,new T.ShaderMaterial({name:'Blue mycelium moss',uniforms:U,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+   vertexShader:`uniform float scale;attribute float seed;varying float vA,vD;void main(){vA=.4+seed;vec4 mv=modelViewMatrix*vec4(position,1.);vD=-mv.z;gl_PointSize=clamp(.03*scale/max(.1,vD),1.,5.);gl_Position=projectionMatrix*mv;}`,
+   fragmentShader:`uniform float fogDensity;varying float vA,vD;void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;${fade}gl_FragColor=vec4(vec3(.1,.32,.26)*(1.-d*d)*vA*fog,1.);}`}));moss.frustumCulled=false;group.add(moss);
+  for(const z of [B.z0-s0*ws,B.z0-s1*ws]){const x0=tp(z),cap=new T.Mesh(new T.CircleGeometry(5.4,24,0,Math.PI),wall);cap.position.set(x0,ground(x0,z)-.2,z);group.add(cap);}
+  group.visible=false;g.scene.add(group);B.group=group;
+  // the opening on the surface: a ring of blue threads in the ground, where the way down begins, and the blue mushroom standing over it
+  const top=(x,z)=>gardenWorldHeight(x,z);
+  const spot=B.oldMush?null:ownPlace(g),oz=spot?spot.z:B.z0+3,ox=spot?spot.x:gardenWorldPath(oz),op=[],os=[],od=[];for(let s=0;s<160;s++){const a=hash(s+500)*6.283,r1=.25+.9*hash(s+501),r2=r1+.15+.35*hash(s+502),a2=a+(hash(s+503)-.5)*.6;op.push(ox+Math.cos(a)*r1,top(ox+Math.cos(a)*r1,oz+Math.sin(a)*r1)+.04,oz+Math.sin(a)*r1,ox+Math.cos(a2)*r2,top(ox+Math.cos(a2)*r2,oz+Math.sin(a2)*r2)+.04,oz+Math.sin(a2)*r2);os.push(0,0);od.push(hash(s+504),hash(s+504));}
+  const og=new T.BufferGeometry();og.setAttribute('position',new T.Float32BufferAttribute(op,3));og.setAttribute('sway',new T.Float32BufferAttribute(os,1));og.setAttribute('seed',new T.Float32BufferAttribute(od,1));
+  const opening=new T.Group();opening.name='The way down into the blue mycelium';const ring=new T.LineSegments(og,lineMat);ring.frustumCulled=false;opening.add(ring);
+  const rp=[],ra=[],rs=[];for(let s=0;s<90;s++){const a=s/90*6.283,rr=1.05+.08*Math.sin(s*1.7);rp.push(ox+Math.cos(a)*rr,top(ox+Math.cos(a)*rr,oz+Math.sin(a)*rr)+.06,oz+Math.sin(a)*rr);ra.push(s/90);rs.push(.4);}
+  const rg=new T.BufferGeometry();rg.setAttribute('position',new T.Float32BufferAttribute(rp,3));rg.setAttribute('along',new T.Float32BufferAttribute(ra,1));rg.setAttribute('seed',new T.Float32BufferAttribute(rs,1));const rim=new T.Points(rg,beadMat);rim.frustumCulled=false;opening.add(rim);
+  opening.add(mushroom(ox,top(ox,oz)+.1,oz));g.scene.add(opening);B.opening={x:ox,z:oz,group:opening};
+  // while the visitor is below, the camera is drawn at the same place in the repeating passage; the walking itself stays the garden's own
+  const weather=/rain drops|rain around|rain rings|snow and sleet|snow around|Weather rain|Rain on the garden/;let sky=[],skyAt=0;const keep=new T.Vector3();
+  B.place=c=>{const pz=g.player.z+(Math.abs(c.z-g.player.z)<10?c.z-g.player.z:0),tz=pz>B.z0-L?pz:B.z0-L-((B.z0-L-pz)%L),x=tp(tz)+Math.max(-4,Math.min(4,c.x-gardenWorldPath(c.z)));return [x,ground(x,tz)+Math.max(.4,Math.min(4,(c.y-gardenWorldHeight(c.x,c.z))||1.6)),tz];};
+  const native=g.renderer.render;g.renderer.render=function(scene,camera){if(!B.inside||scene!==g.scene)return native.call(this,scene,camera);
+   const now=performance.now();if(now>skyAt){skyAt=now+3000;sky=[];g.scene.traverse(o=>{if(weather.test(o.name||''))sky.push(o);});}
+   const was=sky.map(o=>o.visible);sky.forEach(o=>{o.visible=false;});keep.copy(camera.position);camera.position.set(...B.place(keep));camera.updateMatrixWorld();
+   try{return native.call(this,scene,camera);}finally{camera.position.copy(keep);camera.updateMatrixWorld();sky.forEach((o,i)=>{o.visible=was[i];});}};
+  const veil=document.createElement('div');veil.style.cssText='position:fixed;inset:0;background:#020407;opacity:0;pointer-events:none;z-index:2147482000;transition:opacity .7s';document.body.appendChild(veil);B.veil=veil;
+  B.built=true;
+ }
+ const natural=H.updateNaturalRealm;
+ H.updateNaturalRealm=(g,a,dt)=>{
+  natural?.(g,a,dt);
+  try{
+   if(!B.built){if(H.journey?.phase==='surface'&&g.scene&&g.player)build(g);return;}
+   const step=Math.min(.1,Math.max(0,dt||.016));U.time.value+=step*(H.session?.reduced?.15:1);
+   const heard=Math.min(1,(a?.fastLevel||0)*1.6);B.level+=(heard-B.level)*(1-Math.exp(-step*(heard>B.level?9:3)));U.level.value=B.level;U.flow.value+=step*(1+2.5*B.level)*(H.session?.reduced?.15:1);const loud=Math.min(1,B.level*2.2+(a?.bassHit||0)*.4),quiet=1-loud,was=B.calm??.6;B.calm=was+(quiet-was)*(1-Math.exp(-step*(quiet<was?2.5:.3)));U.calm.value=B.calm;B.bass=(B.bass||0)+((a?.bassN||0)-(B.bass||0))*(1-Math.exp(-step*6));B.beatPh=((B.beatPh||0)+step*(.95+.7*loud))%1;const ph=B.beatPh;U.beat.value=Math.min(1.5,B.bass*1.4)*(Math.exp(-Math.pow(ph*9,2))+.6*Math.exp(-Math.pow((ph-.22)*9,2)));
+   U.fogDensity.value=Math.max(.07,g.scene.fog?.density||0);
+   if(roots){const j=H.journey,e=j?.activeEntrance,on=!!(e?.portal?.blue&&['descending','roots','ascending'].includes(j.phase)),to=on?Math.min(1,(j.depth??1)*1.25):0;
+    G.x+=(to-G.x)*(1-Math.exp(-step*(to>G.x?2.5:4)));if(G.x<.002&&!on)G.x=0;G.y=B.calm;G.z=Math.min(1,U.beat.value);return;}
+   // going down at the opening and coming up again at its end; 25 Dec: the earth walls hold,
+   // so below the visitor stays between them. ?bluewalls=0 = sideways out as before
+   const pl=g.player,surface=H.journey?.phase==='surface',near=Math.hypot(pl.x-B.opening.x,pl.z-B.opening.z),walls=B.walls??=!(()=>{try{return /[?&]bluewalls=0\b/.test(location.search+'&'+parent.location.search);}catch{return /[?&]bluewalls=0\b/.test(location.search);}})();
+   if(walls&&B.inside&&surface){const mid=gardenWorldPath(pl.z),off=pl.x-mid;if(Math.abs(off)>3.1)pl.x=mid+Math.sign(off)*3.1;}
+   const within=pl.z<B.z0+3.6&&Math.abs(pl.x-gardenWorldPath(pl.z))<4.2;
+   const want=surface&&(B.inside?within:near<1.1&&!B.left);if(near>2)B.left=false;
+   if(want!==B.inside&&!B.shift){B.shift=true;B.veil.style.opacity='1';setTimeout(()=>{B.inside=want;if(!want)B.left=true;B.group.visible=want;B.opening.group.visible=!want;B.veil.style.opacity='0';B.shift=false;},750);}
+   const inside=B.inside;
+   if(inside&&P&&!P.reading&&!H.narrative?.current&&P.rest>20&&!(P.start('blue','surface')))P.rest=0;
+  }catch(e){if(!B.error){B.error=String(e);console.warn('HAGEN blue mycelium',e);}}
  };
 })();
 // 5 Dec 2026: movement-responsive literature, one step per frame (logic in MOVELIT above).
@@ -32349,7 +33051,7 @@ window.addEventListener('pagehide',event=>{if(!event.persisted)HAGEN.dispose();}
    // genuinely still for 1 s, outside cinematic mode). Keep startup and root-return guards.
    E.live=H.entryCovered||!H.exhibitionAccess?.started?0:(E.live||0)+step;
    // The Algorithm look that the shell draws the visitor through is made ready on the way there, not at the press (?shellwarm=0 = at the press).
-   if(!E.lookWarm&&dShell<30&&E.live>3&&H.journey?.phase==='surface'&&g.archive?.realms?.phase==='garden'&&q.get('shellwarm')!=='0'){E.lookWarm='preparing';Promise.resolve(H.compileFilters?.(g)).then(()=>{E.lookWarm='ready';},()=>{E.lookWarm='failed';});}
+   E.near=dShell;if(!E.lookWarm&&dShell<30&&E.live>3&&H.journey?.phase==='surface'&&g.archive?.realms?.phase==='garden'&&q.get('shellwarm')!=='0'){E.lookWarm='preparing';Promise.resolve(H.compileFilters?.(g)).then(()=>{E.lookWarm='ready';},()=>{E.lookWarm='failed';});}
    const by=!!T&&(!!T.near||dShell<20)&&E.live>10&&!H.cinematic?.drone&&!H.cinematic?.active&&T.armed&&!T.running&&!E.open&&H.journey?.phase==='surface'&&!H.v46Intro?.active&&!H.entryCovered&&!!cam;
 
 

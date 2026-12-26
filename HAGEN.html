@@ -314,6 +314,8 @@ addEventListener('DOMContentLoaded',()=>{
   // was deaf for the first minute or two in the garden. Listening itself still starts after the film, so the film's
   // own spoken lines are never taken as commands.
   if(!inputsStarted){inputsStarted=true;h.soundInput.enableMicrophone();}
+  // 25 Dec: the speech model itself starts loading now, without waiting for the microphone (on iPhones it opens only inside the garden)
+  if(!filmFinished)h.preloadVoiceModel?.();
   // The model waits until the garden has finished starting, so the two heaviest jobs never overlap under the film.
   if(!voiceWarming&&h.exhibitionAccess?.ready&&h.audio?.ready&&h.warmLocalVoice){voiceWarming=true;h.warmLocalVoice();}
   if(!filmFinished)return;
@@ -365,7 +367,7 @@ addEventListener('DOMContentLoaded',()=>{
  const OPENING_LINES=query.get('openinglines')!=='0';
  function showOpeningLines(){
   const box=document.createElement('div'),words=box.appendChild(document.createElement('div'));box.className='opening-lines';box.setAttribute('aria-hidden','true');message.style.opacity='0';
-  [['Det trengs en landsby for å bygge en hage.','It takes a village to build a garden.'],['Røttene finner hverandre.','The roots are finding each other.'],['Mosen legger seg til rette.','The moss is settling.'],['Noen tenner lys i soppene.','Someone is lighting the mushrooms.'],['Snart kan du komme inn.','Soon you can come in.']]
+  [['Røttene finner hverandre.','The roots are finding each other.'],['Mosen legger seg til rette.','The moss is settling.'],['Noen tenner lys i soppene.','Someone is lighting the mushrooms.'],['Snart kan du komme inn.','Soon you can come in.']]
    .forEach((line,i)=>{const p=document.createElement('p');p.textContent=V45T.t(...line);p.style.animationDelay=(.9+i*5.2)+'s';words.append(p);});
   filmBox.append(box);front.style.visibility='hidden';requestAnimationFrame(()=>requestAnimationFrame(()=>box.classList.add('on')));
  }
