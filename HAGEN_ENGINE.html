@@ -2710,6 +2710,7 @@ function createGarden3D(){
  installArchiveGarden(g);
  return world;
 }
+const PHONE_HOLD=!/[?&]phonehold=0\b/.test(location.search+'&'+(()=>{try{return parent.location.search;}catch{return '';}})());
 // Retain a bounded neighbourhood in both directions; prioritise the actual traveller.
 function gardenNeighbour(g){if(H.journey?.phase==='roots'){const above=Math.floor((4-g.camera.position.z-g.origin)/80);if(above!==g.activeIndex)return above;}const here=Math.floor((4-g.player.z)/80);if(here!==g.activeIndex)return here;return here+(g.player.z+here*80 < -36?1:-1);}
 function releaseGardenSection(g,index){
@@ -2722,6 +2723,14 @@ function trimGardenSections(g){
 }
 function streamGarden(g){
  if(H.session.mode==='waiting'&&!(H.entryCovered&&!H.v39WarmDone))return;
+ // 27 Dec (a phone froze and crashed just after coming up from a root): on phones the garden sections are left
+ // as they are while the visitor goes down and is in the roots, and for 5 s after coming up only what lies behind is let go; the next section is
+ // built after that, so it no longer lands on top of the way up (its shaders and the soil one rises through). The section one stands in,
+ // and a section to rise into, are never held back. ?phonehold=0 = as before
+ if(PHONE_HOLD&&H.phonePictures?.on){const ph=H.journey?.phase,now=performance.now(),at=Math.floor((4-g.player.z)/80);if(ph&&ph!=='surface')g.phoneUnderAt=now;
+  if(!Number.isInteger(H.journey?.localExit?.targetIndex)&&g.chunks.has(at)){
+   if(ph==='roots'||ph==='descending'||ph==='ascending'){g.phoneHeld=(g.phoneHeld||0)+1;return;}
+   if(ph==='surface'&&now-(g.phoneUnderAt??-1e9)<5000){trimGardenSections(g);g.phoneHeld=(g.phoneHeld||0)+1;return;}}}
  trimGardenSections(g);const here=Math.floor((4-g.player.z)/80),preferred=gardenNeighbour(g),targets=[H.journey?.localExit?.targetIndex,here,preferred,here-1,here+1].filter((n,i,a)=>Number.isInteger(n)&&a.indexOf(n)===i),index=targets.find(n=>!g.chunks.has(n)&&!g.jobs.has(n));
  if(index!==undefined)g.jobs.set(index,buildGardenSection(g,index));
  const next=targets.find(n=>g.jobs.has(n)),item=next===undefined?null:[next,g.jobs.get(next)];
@@ -2942,12 +2951,30 @@ function* buildGardenSection(parent,index){
  // still resolve to a real position so the ground-level root mesh (which
  // iterates every edge, not just three fixed figures) never reads undefined.
  const soil=world.ecology;g.pools=pools;g.nodePositions=soil.nodes.map(n=>{const z=[-9,-32,-54,-76][n.group]-(n.y-.775)*65,x=gardenPath(z)+(n.x-[.27,.74,.51,.05][n.group])*23+[-1.5,1.7,.3,-3][n.group];return new T.Vector3(x,gardenHeight(x,z)+.075,z);});
+ const TRUNK_CLEAR=!/[?&]trunkclear=0\b/.test(location.search+'&'+(()=>{try{return parent.location.search;}catch{return '';}})());
+ const ROOT_MEANDER=!/[?&]rootcurve=0\b/.test(location.search+'&'+(()=>{try{return parent.location.search;}catch{return '';}})());
  const rootGeometry=[],rootPoints=[],rootColors=[],hyphae=[],palette=['#b38e65','#a7b198','#cecac0','#d7ae69'].map(c=>new T.Color(c));
  for(const edge of soil.edges){
-  yield;const a=g.nodePositions[edge.from],b=g.nodePositions[edge.to],points=[];for(let i=0;i<7;i++){const t=i/6,p=a.clone().lerp(b,t);p.x+=Math.sin(t*Math.PI)*Math.sin(t*4+edge.phase)*.55;p.y=gardenHeight(p.x,p.z)+.075;points.push(p);}const curve=new T.CatmullRomCurve3(points);g.curves.push(curve);rootGeometry.push(new T.TubeGeometry(curve,12,edge.bridge>=0?.043:.023+.009*(edge.id%4),4,false));
-  for(let i=0;i<30;i++)for(const t of [i/30,(i+1)/30]){const p=curve.getPoint(t);rootPoints.push(p.x,p.y+.075,p.z);rootColors.push(.2,.25,.21);}
-  for(let strand=0;strand<7;strand++)for(let i=0;i<22;i++)for(const t of [i/22,(i+1)/22]){const p=curve.getPoint(t),a=edge.phase+strand*.9+t*12,spread=Math.sin(t*Math.PI)*(.06+strand*.045);p.x+=Math.cos(a)*spread;p.z+=Math.sin(a)*spread;hyphae.push(p.x,gardenHeight(p.x,p.z)+.025,p.z);}
+  yield;const a=g.nodePositions[edge.from],b=g.nodePositions[edge.to],points=[];let curve;
+  if(!ROOT_MEANDER){for(let i=0;i<7;i++){const t=i/6,p=a.clone().lerp(b,t);p.x+=Math.sin(t*Math.PI)*Math.sin(t*4+edge.phase)*.55;p.y=underPond(pools,p.x,p.z,gardenHeight(p.x,p.z)+.075,edge.bridge>=0?.043:.023+.009*(edge.id%4));points.push(p);}curve=new T.CatmullRomCurve3(points);g.curves.push(curve);rootGeometry.push(new T.TubeGeometry(curve,12,edge.bridge>=0?.043:.023+.009*(edge.id%4),4,false));}
+  else{
+   // 27 Dec: the ground roots ran as long, nearly straight, even tubes, parallel to each other. Each now meanders across its own direction
+   // (more for longer roots), follows the ground in finer steps and thins from the node it grows out of. ?rootcurve=0 = as before
+   const len=Math.max(.5,Math.hypot(b.x-a.x,b.z-a.z)),nx=-(b.z-a.z)/len,nz=(b.x-a.x)/len,amp=Math.min(1.35,.085*len),n=Math.max(9,Math.min(48,Math.ceil(len*1.6)));
+   // A long root also turns every few metres: the slow bend alone still read as a straight rod up close.
+   for(let i=0;i<n;i++){const t=i/(n-1),m=t*len,p=a.clone().lerp(b,t),off=Math.sin(t*Math.PI)*(Math.sin(t*3.1+edge.phase)*amp+Math.sin(t*7.7+edge.phase*2.3)*amp*.3)+Math.min(1,t*len/2,(1-t)*len/2)*(Math.sin(m*.62+edge.phase*3.7)*.42+Math.sin(m*1.55+edge.phase*5.1)*.16);p.x+=nx*off;p.z+=nz*off;
+    // 27 Dec: a root goes round a trunk instead of through it. ?trunkclear=0 = as before
+    if(TRUNK_CLEAR)for(const tr of g.trees){const dx=p.x-tr.x,dz=p.z-tr.z,d=Math.hypot(dx,dz)||.001,need=tr.r-.08;if(d<need){p.x=tr.x+dx/d*need;p.z=tr.z+dz/d*need;}}
+    p.y=underPond(pools,p.x,p.z,gardenHeight(p.x,p.z)+.075,edge.bridge>=0?.043:.023+.009*(edge.id%4));points.push(p);}
+   curve=new T.CatmullRomCurve3(points);g.curves.push(curve);const segs=Math.max(24,Math.min(110,Math.ceil(len*4))),radial=5,tube=new T.TubeGeometry(curve,segs,edge.bridge>=0?.043:.023+.009*(edge.id%4),radial,false);
+   const P=tube.attributes.position,c=new T.Vector3(),v=new T.Vector3();for(let i=0;i<=segs;i++){const u=i/segs,f=(1-.5*u)*(.55+.45*Math.min(1,u*14));curve.getPointAt(u,c);for(let j=0;j<=radial;j++){const k=i*(radial+1)+j;v.fromBufferAttribute(P,k).sub(c).multiplyScalar(f).add(c);P.setXYZ(k,v.x,v.y,v.z);}}
+   rootGeometry.push(tube);
+  }
+  for(let i=0;i<30;i++)for(const t of [i/30,(i+1)/30]){const p=curve.getPoint(t);rootPoints.push(p.x,underPond(pools,p.x,p.z,p.y+.075,0),p.z);rootColors.push(.2,.25,.21);}
+  for(let strand=0;strand<7;strand++)for(let i=0;i<22;i++)for(const t of [i/22,(i+1)/22]){const p=curve.getPoint(t),a=edge.phase+strand*.9+t*12,spread=Math.sin(t*Math.PI)*(.06+strand*.045);p.x+=Math.cos(a)*spread;p.z+=Math.sin(a)*spread;hyphae.push(p.x,underPond(pools,p.x,p.z,gardenHeight(p.x,p.z)+.025,0),p.z);}
  }
+ const DOME_CLEAR=!/[?&]domeclear=0\b/.test(location.search+'&'+(()=>{try{return parent.location.search;}catch{return '';}})()),rootSamples=[];
+ if(DOME_CLEAR)for(const c of g.curves)for(const p of c.getPoints(Math.max(20,Math.ceil(c.getLength()*5))))rootSamples.push(p.x,p.z);
  // The ground roots are hollow tubes; where they meet, the open ends could be seen from below on the way down. The thickest root now
  // continues a little past each meeting, thins out and bends down into the soil. The roots themselves are unchanged. ?rootends=0 = before.
  const rootTips=[],tubeVertices=rootGeometry.reduce((n,geo)=>n+(geo.index?.count||geo.attributes.position.count),0);
@@ -3015,7 +3042,11 @@ g.neuronSprites=Array.from({length:soil.nodes.length},()=>{const sprite=new T.Sp
     for(let i=0;i<1400;i++){const t=random(),a=random()*Math.PI*2,r=i%3===0?.04+Math.pow(Math.sin(t*Math.PI),.8)*.22:.04+t*1.18,yy=i%3===0?.12+t*2.7:2.66-Math.sin(t*Math.PI*.58)*.75;dust.push(Math.cos(a)*r,yy,Math.sin(a)*r);}const dg=new T.BufferGeometry();dg.setAttribute('position',new T.Float32BufferAttribute(dust,3));body.add(new T.Points(dg,new T.PointsMaterial({color,size:.024,map:g.softSporeTexture,alphaTest:.02,transparent:true,opacity:M2?.32:.46,blending:T.AdditiveBlending,depthWrite:false})));if(M2)for(const o of body.children)if(o.isMesh)o.renderOrder=1;if(flowOn)body.add(mushroomFlow(color,flowRows(),new T.Vector3(0,1.45,0),2.4));
   groups[['09_HULDRA','10_LEDANG','11_MELUSINE'][group]].add(body);const light=new T.PointLight(color,3.4,8,1.6);light.position.set(x,y+1.3,z);const base=group===2?.83:1;body.scale.setScalar(base);g.figures.push({body,light,material,base});
   if(group===2&&!poolBeside){const reflected=body.clone();reflected.position.y=2*pools[2].y-body.position.y;reflected.scale.set(base,-base*.88,base);groups['05_WATER_MIRROR'].add(reflected);g.reflection=reflected;}
-  for(let k=0;k<7;k++){const r=.17+random()*.43,a=random()*6.283,cx=x+Math.cos(a)*(1+random()*2),cz=z+Math.sin(a)*(1+random()*2);const fungal=new T.Mesh(new T.SphereGeometry(r,16,12),membrane(color,group*7+k));fungal.scale.y=.6;fungal.position.set(cx,gardenHeight(cx,cz)+r*.5,cz);groups['08_MEMBRANES'].add(fungal);
+  for(let k=0;k<7;k++){const r=.17+random()*.43,a=random()*6.283;let cx=x+Math.cos(a)*(1+random()*2),cz=z+Math.sin(a)*(1+random()*2);
+   // 27 Dec: where a ground root ran through a small dome, the dome now stands beside it (smallest step that clears, at most 1 m, never into a pond). ?domeclear=0 = as before
+   if(DOME_CLEAR){let best=9,bx=0,bz=0;for(let q=0;q<rootSamples.length;q+=2){const d=Math.hypot(cx-rootSamples[q],cz-rootSamples[q+1]);if(d<best){best=d;bx=rootSamples[q];bz=rootSamples[q+1];}}const need=r+.09;
+    if(best<need){const d=best||.001,step=need-best,ux=best>.001?(cx-bx)/d:Math.cos(a),uz=best>.001?(cz-bz)/d:Math.sin(a);if(step<=1){const nx=cx+ux*step,nz=cz+uz*step;if(!pools.some(q=>Math.hypot((nx-q.x)/3.3,(nz-q.z)/2.2)<1.1)){cx=nx;cz=nz;}}}}
+   const fungal=new T.Mesh(new T.SphereGeometry(r,16,12),membrane(color,group*7+k));fungal.scale.y=.6;fungal.position.set(cx,gardenHeight(cx,cz)+r*.5,cz);groups['08_MEMBRANES'].add(fungal);
    if(flowOn)for(let i=0,n=Math.round(90+r*330);i<n;i++)roundRows.push([flowRandom(),flowRandom()*6.283,3+Math.sqrt(flowRandom())*.94,.02+flowRandom()*.03,cx,fungal.position.y,cz,r,cx,fungal.position.y,cz]);}
   if(flowOn)groups['07_SPORES'].add(mushroomFlow(color,roundRows.splice(0),new T.Vector3(x,y,z),5));
  }
@@ -4938,14 +4969,19 @@ function prepareRootEntrances(g,chunk){
   const origin=point(0,-7,-10),anchor=chunk.nodePositions[portal.node].clone();
   // Run beside the opening: the earlier surface arc crossed the visitor's face.
   const mainPoints=[anchor.clone().add(new T.Vector3(0,-.55,0)),point(Math.max(-.2,Math.min(.9,(anchor.x-x)*.5)),-.07,-1.15),point(-.55,-.1,-1),point(-.75,-.28,-.6),point(-.95,-1.25,-.55),point(-1.15,-3.75,-2.6),point(-1,-6.6,-6),point(-.7,-6.76,-10),point(-2,-7.24,-17)];
+  const mainTail=mainPoints.slice(2);   // 27 Dec: kept before the winding is inserted, so the replacement below still starts at the opening (it took points from the winding and looped back)
+  const soilAt=(px,pz)=>gardenWorldHeight(px,pz+chunk.offset),mainWind=windingRootStretch(mainPoints[0],mainPoints[1],chunk.index*131+portal.group*17+5,soilAt);if(mainWind)mainPoints.splice(1,0,...mainWind);
   let mainCurve=new T.CatmullRomCurve3(mainPoints,false,'centripetal');
   const eyeLine=ROOT_CLEAR?eyes(guide):null;
-  if(eyeLine&&room(mainCurve.getPoints(120),eyeLine)<.42)mainCurve=new T.CatmullRomCurve3([point(2.15,-.5,-.35),point(1.75,-.3,-1.6),point(.6,-.12,-1.45),...mainPoints.slice(2)],false,'centripetal');
+  if(eyeLine&&room(mainCurve.getPoints(120),eyeLine)<.42)mainCurve=new T.CatmullRomCurve3([point(2.15,-.5,-.35),point(1.75,-.3,-1.6),point(.6,-.12,-1.45),...mainTail],false,'centripetal');
+  mainCurve=curveUnderPonds(mainCurve,chunk.pools,.19);
   const material=rootWoodMaterial(wood?.map),main=rootTube(mainCurve,.19,material,100);main.name='Continuous root '+chunk.index+':'+portal.group;
   main.userData.rootId='root.'+chunk.index+'.'+(portal.encounter??portal.group);chunk.root.add(main);
   const traceMaterial=new T.MeshStandardMaterial({color:ROOT_ENCOUNTERS[portal.encounter??portal.group].color,roughness:.9,emissive:ROOT_ENCOUNTERS[portal.encounter??portal.group].color,emissiveIntensity:.08});
-  let traceCurve=new T.CatmullRomCurve3([anchor.clone().add(new T.Vector3(.06,.04,0)),point(.2,.06,2.3),point(.7,.04,.7),point(.5,-.8,-.5)]);
+  const traceStart=anchor.clone().add(new T.Vector3(.06,.04,0)),traceNext=point(.2,.06,2.3),traceWind=windingRootStretch(traceStart,traceNext,chunk.index*131+portal.group*17+9,soilAt)||[];
+  let traceCurve=new T.CatmullRomCurve3([traceStart,...traceWind,traceNext,point(.7,.04,.7),point(.5,-.8,-.5)]);
   if(eyeLine&&room(traceCurve.getPoints(60),eyeLine)<.22)traceCurve=new T.CatmullRomCurve3([anchor.clone().add(anchor.x-x>.3&&anchor.x-x<1.9&&Math.abs(anchor.z-z)<1.2?new T.Vector3(.75,.04,0):new T.Vector3(.06,.04,0)),point(1.75,.05,1.5),point(.35,.05,2.1),point(.1,.04,.95),point(.05,-.8,-.3)]);
+  traceCurve=curveUnderPonds(traceCurve,chunk.pools,.024);
   const trace=rootTube(traceCurve,.024,traceMaterial,32);trace.name='Remembered connection '+portal.group;chunk.root.add(trace);
   const entrance={portal,origin,guide,mainCurve,main,trace,material,room:null,y,x,z,chunk};chunk.rootEntrances.push(entrance);
  }
@@ -6610,6 +6646,7 @@ function refreshWeatherControls(){
  if(H.garden?.weatherLabel){const label=H.garden.weatherLabel;label.hidden=H.session.mode==='waiting'||H.session.uiHidden||H.journey.phase!=='surface';label.textContent=raw?w.label+(H.seasonLabel?' · '+H.seasonLabel():'')+' · '+uiText('Regn ','Rain ')+raw.rainRate.toFixed(1)+' mm/h · '+uiText('Vind ','Wind ')+raw.speed.toFixed(1)+' m/s'+(w.status==='stale'||w.status==='cached'?uiText(' · sist målt',' · last available'):''):status;}
  panel.querySelector('small').textContent=uiText('Været hentes fra Open-Meteo og Meteorologisk institutt. Velger du «Din posisjon», sendes posisjonen din med omtrent hundre meters nøyaktighet dit, og i grovere form (omtrent ti kilometer) til GBIF, som forteller hvilke fugler som hører hjemme der. Velger du Bergen, brukes faste koordinater for Bergen. Tjenestene ser IP-adressen din og kan lagre den i loggene sine. Regn og vind følger værdata; lyset lytter til lyden.','The weather comes from Open-Meteo and MET Norway. If you choose “Your location”, your position is sent to them to about a hundred metres, and more coarsely (about ten kilometres) to GBIF, which says which birds belong there. If you choose Bergen, fixed coordinates for Bergen are used. The services see your IP address and may keep it in their logs. Rain and wind follow weather data; light listens to sound.');
 }
+const CAP_SHELTER=!/[?&]capshelter=0\b/.test(location.search+'&'+(()=>{try{return parent.location.search;}catch{return '';}})());
 function installGardenWeather(g){
  const w=H.weather,panel=document.createElement('section');panel.id='hagen-weather';panel.innerHTML='<label for="hagen-weather-place"></label><div class="audio-row"><select id="hagen-weather-place"><option value="bergen">Bergen</option><option value="local"></option></select><button type="button"></button></div><p role="status" aria-live="polite" style="font-size:12px;line-height:1.5"></p><small></small> <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>';g.rootSettings.appendChild(panel);w.panel=panel;
  const weatherLabel=document.createElement('small');weatherLabel.id='hagen-weather-live';weatherLabel.style.cssText='margin-top:9px;color:#a8c8d3';g.journeyUI.appendChild(weatherLabel);g.weatherLabel=weatherLabel;
@@ -6617,8 +6654,10 @@ function installGardenWeather(g){
  const T=THREE,positions=[],seeds=[],ends=[],count=1200;
  for(let i=0;i<count;i++){const x=(earthlineHash(i*83+3)-.5)*28,z=(earthlineHash(i*61+9)-.5)*28,seed=earthlineHash(i*71+31);for(const end of [0,1]){positions.push(x,0,z);seeds.push(seed);ends.push(end);}}
  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setAttribute('seed',new T.Float32BufferAttribute(seeds,1));geo.setAttribute('end',new T.Float32BufferAttribute(ends,1));
- const uniforms={clock:{value:0},rain:{value:0},wind:{value:new T.Vector2()},eye:{value:new T.Vector3()},fade:{value:1}};
- const material=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms,vertexShader:`attribute float seed,end;uniform float clock,rain;uniform vec2 wind;uniform vec3 eye;varying float alpha;void main(){vec3 p=position;float y=mod(seed*14.-clock*7.,14.);p.xz=mod(p.xz+eye.xz+wind*y*.16-vec2(eye.x,eye.z)+14.,28.)-14.+eye.xz;p.y=eye.y-3.+y;p-=vec3(wind.x*.07,0.,wind.y*.07)*end;p.y-=end*(.18+rain*.22);vec4 mv=viewMatrix*vec4(p,1.);alpha=(.08+rain*.24)*smoothstep(.4,2.,-mv.z)*exp(-max(0.,-mv.z)*.047);gl_Position=projectionMatrix*mv;}`,fragmentShader:'uniform float fade;varying float alpha;void main(){gl_FragColor=vec4(.56,.68,.73,alpha*fade);}'});
+ // 27 Dec: rain no longer falls through the caps of the big mushrooms: a streak under a cap is not drawn (centre x, foot y, z, scale per mushroom;
+ // same cap profile as the golden, white and blue ones). ?capshelter=0 = as before
+ const uniforms={clock:{value:0},rain:{value:0},wind:{value:new T.Vector2()},eye:{value:new T.Vector3()},fade:{value:1},caps:{value:Array.from({length:6},()=>new T.Vector4(0,0,0,0))}};
+ const material=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms,vertexShader:`attribute float seed,end;uniform float clock,rain;uniform vec2 wind;uniform vec3 eye;uniform vec4 caps[6];varying float alpha;void main(){vec3 p=position;float y=mod(seed*14.-clock*7.,14.);p.xz=mod(p.xz+eye.xz+wind*y*.16-vec2(eye.x,eye.z)+14.,28.)-14.+eye.xz;p.y=eye.y-3.+y;p-=vec3(wind.x*.07,0.,wind.y*.07)*end;p.y-=end*(.18+rain*.22);vec4 mv=viewMatrix*vec4(p,1.);alpha=(.08+rain*.24)*smoothstep(.4,2.,-mv.z)*exp(-max(0.,-mv.z)*.047);for(int i=0;i<6;i++){vec4 c=caps[i];if(c.w>0.){float rr=length(p.xz-c.xz)/(1.22*c.w);if(rr<1.&&p.y<c.y+(2.66-sin(rr*1.822)*.75)*c.w)alpha=0.;}}gl_Position=projectionMatrix*mv;}`,fragmentShader:'uniform float fade;varying float alpha;void main(){gl_FragColor=vec4(.56,.68,.73,alpha*fade);}'});
  const rain=new T.LineSegments(geo,material);rain.name='Weather rain around the visitor';rain.frustumCulled=false;g.scene.add(rain);
  const seepPositions=[],seepSeeds=[],seepEnds=[];for(let i=0;i<36;i++)for(const end of [0,1]){seepPositions.push(i%2?2.6:-2.6,0,earthlineHash(i*41)*16-10);seepSeeds.push(earthlineHash(i*17));seepEnds.push(end);}
  const seepGeo=new T.BufferGeometry();seepGeo.setAttribute('position',new T.Float32BufferAttribute(seepPositions,3));seepGeo.setAttribute('seed',new T.Float32BufferAttribute(seepSeeds,1));seepGeo.setAttribute('end',new T.Float32BufferAttribute(seepEnds,1));
@@ -6656,6 +6695,8 @@ function updateGardenWeather(g,a,dt){
 }
 function finishWeatherFrame(g,a,dt){
  const fx=g.weatherFX;if(!fx)return;const w=H.weather,t=Math.min(.2,Math.max(0,dt)),depth=H.journey.depth||0,surface=1-THREE.MathUtils.smoothstep(depth,.03,.3);fx.clock+=t;
+ if(CAP_SHELTER&&!(fx.capAt>fx.clock-1&&fx.capAt<=fx.clock)){fx.capAt=fx.clock;const caps=fx.uniforms.caps.value,bodies=(g.figures||[]).map(f=>f.body);if(!fx.blueCap?.parent)fx.blueCap=g.scene.getObjectsByProperty('name','Blue mushroom over the way down').find(o=>o.isGroup)||null;if(fx.blueCap)bodies.push(fx.blueCap);
+  for(let i=0;i<6;i++){const o=bodies[i];if(!o||!o.visible){caps[i].set(0,0,0,0);continue;}o.updateWorldMatrix(true,false);const e=o.matrixWorld.elements;caps[i].set(e[12],e[13],e[14],Math.hypot(e[0],e[1],e[2]));}}
  fx.uniforms.clock.value=fx.clock*(H.session.reduced?.35:1);fx.uniforms.eye.value.copy(g.camera.position);fx.uniforms.rain.value=w.rain;fx.uniforms.fade.value=surface;
  H.rainLook??=!/[?&]rainlook=before/.test((()=>{try{return location.search+'&'+parent.location.search;}catch{return location.search;}})());   /* 26 Dec: the newer, finer rain alone, without these lines and rings drawn over it */
  fx.rain.visible=!(H.rainLook&&H.v33Rain)&&surface>.01&&w.rain>.002;fx.rain.geometry.setDrawRange(0,Math.floor(1200*w.rain*fx.quality)*2);
@@ -7464,8 +7505,13 @@ function* addMusicalBranches(g){
  const geometry=musicalBranchGeometry(),material=rootWoodMaterial(wood?.map,'#637560',.38);
  // This separate living layer bends at its anchored foot; existing figures stay.
  const twigs=new T.InstancedMesh(geometry,material,48),dummy=new T.Object3D();
+ // 27 Dec: a branch grew straight up through the white mushroom. Each branch now keeps clear of the mushrooms and the ways down, trying a
+ // few other places along the path first (?branchclear=0 = as before)
+ const clearOf=[...(g.figures||[]).map(f=>[f.body.position.x,f.body.position.z,2.1]),...(g.portals||[]).map(p=>[p.x,p.z,2.2]),...(g.portals||[]).filter(p=>p.mush).map(p=>[p.mush.x,p.mush.z,2])];
+ const BRANCH_CLEAR=!/[?&]branchclear=0\b/.test(location.search+'&'+(()=>{try{return parent.location.search;}catch{return '';}})());
  for(let i=0;i<48;i++){
-  const z=1-earthlineHash(i*101+g.index*137)*76,x=gardenWorldPath(z+g.offset)+(i%2?1:-1)*(2.1+earthlineHash(i*73)*3.8);
+  let z=1-earthlineHash(i*101+g.index*137)*76,x=gardenWorldPath(z+g.offset)+(i%2?1:-1)*(2.1+earthlineHash(i*73)*3.8);
+  for(let k=1;BRANCH_CLEAR&&k<9&&clearOf.some(([cx,cz,r])=>Math.hypot(x-cx,z-cz)<r);k++){z=1-earthlineHash(i*101+g.index*137+k*977)*76;x=gardenWorldPath(z+g.offset)+(i%2?1:-1)*(2.1+earthlineHash(i*73+k*331)*3.8);}
   dummy.position.set(x,gardenWorldHeight(x,z+g.offset),z);dummy.rotation.set((earthlineHash(i*47)-.5)*.4,earthlineHash(i*151)*6.28,(i%2?1:-1)*(.12+earthlineHash(i*53)*.25));dummy.scale.setScalar(.3+earthlineHash(i*67)*.65);dummy.updateMatrix();twigs.setMatrixAt(i,dummy.matrix);
  }
  twigs.name='Living branch voices';twigs.receiveShadow=true;g.groups['04_ROOTS_MYCELIUM'].add(twigs);g.musicalBranches=twigs;yield;
@@ -7668,6 +7714,29 @@ H.updateChemicalSignals=updateChemicalSignals;H.chemicalModels=ROOT_CHEMICALS;H.
 
 // Three authored identities, with deterministic individual forms in each clearing.
 // Audio is transient; the existing stored root growth and visits author permanence.
+// 27 Dec 2026: the three ponds are flat water 6 cm above the soil, and roots lying on the soil at 7.5 cm floated on top of the water.
+// A root that crosses a pond now dips under its surface (into the soil where the bank is higher). ?poolsink=0 = as before.
+function underPond(pools,x,z,y,r){
+ if(!pools?.length||/[?&]poolsink=0\b/.test(location.search+'&'+(()=>{try{return parent.location.search;}catch{return '';}})()))return y;
+ for(const q of pools){const e=Math.hypot((x-q.x)/3.3,(z-q.z)/2.2);if(e<1.15){const k=THREE.MathUtils.smoothstep(1.15-e,0,.25),low=Math.min(y,q.y-r-.03);y+=(low-y)*k;}}
+ return y;
+}
+function curveUnderPonds(curve,pools,r){
+ if(!pools?.length)return curve;const pts=curve.getPoints(Math.max(40,Math.ceil(curve.getLength()*6)));let moved=false;
+ for(const p of pts){const y=underPond(pools,p.x,p.z,p.y,r);if(y<p.y-.001){p.y=y;moved=true;}}
+ return moved?new THREE.CatmullRomCurve3(pts,false,'centripetal'):curve;
+}
+// 27 Dec 2026: the main root, its coloured trace and the living link to the crown all ran in one straight line from the soil node to the way down,
+// side by side. The open stretch between the two ends now winds across its own direction, each with its own seed; the ends stay where they were
+// and the stretch keeps the same depth under the ground it crosses. ?rootcurve=0 = as before.
+function windingRootStretch(a,b,seed,ground,lift=0){
+ if(/[?&]rootcurve=0\b/.test(location.search+'&'+(()=>{try{return parent.location.search;}catch{return '';}})()))return null;
+ const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(len<2)return null;
+ const nx=-dz/len,nz=dx/len,amp=Math.min(.9,.12*len),ph=earthlineHash(seed)*6.283,n=Math.max(2,Math.min(8,Math.ceil(len/1.2))),da=a.y-ground(a.x,a.z),db=b.y-ground(b.x,b.z),out=[];
+ for(let i=1;i<=n;i++){const t=i/(n+1),off=Math.sin(t*Math.PI)*(Math.sin(t*2.7+ph)*amp+Math.sin(t*6.1+ph*1.7)*amp*.35),x=a.x+dx*t+nx*off,z=a.z+dz*t+nz*off;out.push(new THREE.Vector3(x,ground(x,z)+da+(db-da)*t+Math.sin(t*Math.PI)*lift,z));}
+ return out;
+}
+const CROWN_RAYS=/[?&]crownrays=straight\b/.test(location.search+'&'+(()=>{try{return parent.location.search;}catch{return '';}})());
 function* buildAttractionCanopy(e){
  const T=THREE,chunk=e.chunk,kind=e.portal.group,variation=.88+earthlineHash((chunk.index+900)*73+kind*137)*.25,group=new T.Group();group.name=['Iron carries weight into its crown','Attraction carried into two crowns','A broken pattern and its delayed answer','A crown that gives and lets go'][kind];chunk.root.add(group);
  const state=e.canopy={group,trees:[],ready:false,near:0,space:0,energy:0,clock:0,growth:0,visits:0,identity:'canopy.'+chunk.index+'.'+(e.portal.encounter??kind),kind,variation,echo:0,prior:0,replyAt:0};
@@ -7700,13 +7769,20 @@ function* buildAttractionCanopy(e){
   }tree.add(foliage);yield;
 
   const thread=threads(curves,curves.map((_,i)=>{const t=i===0?0:.38+(i-1)*.055;return [.65+t*.35,(1-t)*.35];}));thread.name='Fine threads inside the branch structure';tree.add(thread);
-  const linkCurve=new T.CatmullRomCurve3([anchor.clone(),anchor.clone().lerp(new T.Vector3(x,y+.07,z),.5).add(new T.Vector3(0,.12,.2)),new T.Vector3(x,y+.06,z)]);
+  const linkTip=new T.Vector3(x,y+.06,z),linkWind=windingRootStretch(anchor,linkTip,chunk.index*131+kind*17+side*3+13,(px,pz)=>gardenWorldHeight(px,pz+chunk.offset),.1);
+  const linkCurve=curveUnderPonds(new T.CatmullRomCurve3(linkWind?[anchor.clone(),...linkWind,linkTip]:[anchor.clone(),anchor.clone().lerp(new T.Vector3(x,y+.07,z),.5).add(new T.Vector3(0,.12,.2)),linkTip]),chunk.pools,.06);
   yield;const link=rootTube(linkCurve,.06,e.material.clone(),40);link.name='Living link from the existing root to its crown';group.add(link,threads([linkCurve],[[.55,.1]]));
   yield;
   const positions=[],seeds=[],colors=[];const palette=(kind===0?['#87925e','#b6a077','#dbcfad']:kind===1?['#909f71','#d4b77d','#c79ea4']:kind===2?['#92758c','#bca8b0','#d9d4c5']:['#cfd6e6','#efe9f5','#9aa3c2']).map(c=>new T.Color(c));const count=kind===0?850:kind===1?1100:kind===2?900:700;
   for(let i=0;i<count;i++){
    const u=(i+.5)/count,angle=i*2.399963+(variation-1)*9,r=Math.sqrt(u)*(1+.12*Math.sin(angle*5)),petal=Math.sin(angle*5)*.11;
-   if(kind===0){const strand=i%7,a=strand/7*Math.PI*2;positions.push(Math.cos(a)*(.35+u*.85)*variation,2.9-u*1.25,Math.sin(a)*(.4+u*.6));}else if(kind===2){const branch=i%5,a=branch*1.31+.2,reach=.25+u*1.35;positions.push(Math.cos(a)*reach*variation,3.2+u*.75+Math.sin(branch)*.35,Math.sin(a)*reach*.65);}else if(kind===3){
+   // 27 Dec: the iron and silver blossoms lay their particles on perfectly straight rays, which read as glowing rods in the crown. They now
+   // follow gently curving branches with a little natural scatter (same count, colours and movement). ?crownrays=straight = as before
+   const h1=earthlineHash(i*7.13+chunk.index*3.1+kind*17.3),h2=earthlineHash(i*3.71+11.3+side),h3=earthlineHash(i*5.17+29.9);
+   if(kind===0&&CROWN_RAYS){const strand=i%7,a=strand/7*Math.PI*2;positions.push(Math.cos(a)*(.35+u*.85)*variation,2.9-u*1.25,Math.sin(a)*(.4+u*.6));}
+   else if(kind===0){const strand=i%7,a=strand/7*Math.PI*2+Math.sin(u*3.1+strand*1.9)*.32+(h1-.5)*.34,s=1+(h2-.5)*.32;positions.push(Math.cos(a)*(.35+u*.85)*s*variation,2.9-u*1.25+Math.sin(u*Math.PI)*.18+(h3-.5)*.22,Math.sin(a)*(.4+u*.6)*s);}
+   else if(kind===2&&CROWN_RAYS){const branch=i%5,a=branch*1.31+.2,reach=.25+u*1.35;positions.push(Math.cos(a)*reach*variation,3.2+u*.75+Math.sin(branch)*.35,Math.sin(a)*reach*.65);}
+   else if(kind===2){const branch=i%5,a=branch*1.31+.2+Math.sin(u*2.6+branch*2.3)*.28+(h1-.5)*.3,reach=(.25+u*1.35)*(1+(h2-.5)*.3);positions.push(Math.cos(a)*reach*variation,3.2+u*.75+Math.sin(branch)*.35-u*u*.35+(h3-.5)*.24,Math.sin(a)*reach*.65);}else if(kind===3){
     // Loose and scattering, not gathered toward a centre - the shape of
     // giving something up rather than holding it close.
     const spread=.3+u*2.1,drift=Math.sin(angle*2+u*6)*.4;positions.push(Math.cos(angle)*spread*variation+drift,3.1+u*1.6+Math.sin(angle*4)*.2,Math.sin(angle)*spread*.85*variation-drift);
@@ -8607,8 +8683,11 @@ function createRootMirrorSim(options={}){
   return {v:1,clock:sim.clock,seg:out,lineages:sim.lineages.map(l=>[l.id,+l.x.toFixed(2),+l.y.toFixed(2),+l.z.toFixed(2),l.kind,+l.reach.toFixed(2),l.struggle,l.tangles,l.splits,l.stops,+l.length.toFixed(2),l.open?1:0,l.route,l.end,+(l.plant||0).toFixed(3),l.revived||0,+(l.fed||0).toFixed(2)]),soft:Array.from(sim.soft),
    tips:sim.tips.filter(t=>t.alive).map(t=>[t.lineage,+t.x.toFixed(2),+t.y.toFixed(2),+t.z.toFixed(2),+t.dx.toFixed(2),+t.dy.toFixed(2),+t.dz.toFixed(2),+t.energy.toFixed(2),+t.radius.toFixed(3),+t.floor.toFixed(2)])};
  };
- sim.restore=data=>{
+ sim.restore=(data,keep=null)=>{
   if(!data||data.v!==1||!Array.isArray(data.seg))return false;
+  // keep(ax,ay,az,bx,by,bz): which kept pieces and growing tips come back (the garden leaves out those above the ground)
+  if(keep){const s=data.seg,seg=[];for(let i=0;i+8<=s.length;i+=8)if(keep(s[i]/100,s[i+1]/100,s[i+2]/100,s[i+3]/100,s[i+4]/100,s[i+5]/100))for(let k=0;k<8;k++)seg.push(s[i+k]);
+   data={...data,seg,tips:(data.tips||[]).filter(t=>keep(t[1],t[2],t[3],t[1],t[2],t[3]))};}
   for(const l of data.lineages||[])sim.lineages.push({id:l[0],x:l[1],y:l[2],z:l[3],kind:l[4],reach:l[5],struggle:l[6],tangles:l[7],splits:l[8],stops:l[9],length:l[10],open:!!l[11],route:Array.isArray(l[12])?l[12].slice(0,24):[[l[1],l[2],l[3],0]],routeLen:0,primary:-1,end:l[13]||null,plant:Number(l[14])||0,revived:Number(l[15])||0,fed:Number(l[16])||0,born:0,grownAt:0});
   if(Array.isArray(data.soft))for(const [k,v] of data.soft)if(typeof k==='string'&&Number.isFinite(v))sim.soft.set(k,Math.max(0,Math.min(1,v)));
   for(let i=0;i+8<=data.seg.length;i+=8){const s=data.seg;addSegment(s[i]/100,s[i+1]/100,s[i+2]/100,s[i+3]/100,s[i+4]/100,s[i+5]/100,s[i+6]/1000,s[i+7]);}
@@ -8858,7 +8937,7 @@ function installRootMirror(g){
  m.sim=createRootMirrorSim({seed:(Date.now()%2147483647)||1,maxTips:32,maxSegments:3000,pace:.28,richness:true});
  // Roots kept from earlier visits, and the growth that happened while nobody was here.
  let stored=null;try{stored=JSON.parse(localStorage.getItem(ROOT_MIRROR_KEY)||'null');}catch{}
- if(stored&&m.sim.restore(stored.sim)){
+ if(stored&&m.sim.restore(stored.sim,mirrorBelowGround)){
   const hours=Math.max(0,(Date.now()-(stored.savedAt||Date.now()))/36e5);m.awayHours=hours;m.catchUp=m.sim.catchUpSteps(hours);
   if(m.catchUp>0){const recent=m.sim.lineages.filter(l=>!l.open).slice(-4);for(const l of recent)m.sim.seed(l.x,l.y,l.z,l.kind,Math.min(3,.6+hours*.4));m.sim.nourish(Math.min(3,hours*.2));}
  }
@@ -8912,11 +8991,17 @@ function mirrorAhead(g,distance,lateral){const p=g.player;return {x:p.x-Math.sin
 const MIRROR_SURFACE=/[?&]surfaceroots=1\b/.test(location.search+'&'+(()=>{try{return parent.location.search;}catch{return '';}})());
 function mirrorSeedSurface(g,x,z,kind,amount){if(!MIRROR_SURFACE)return;const m=H.rootMirror;m.sim.seed(x,gardenWorldHeight(x,z),z,kind,amount);m.seeded++;}
 // Below ground the same rule arrives from above: roots come down through the ceiling.
+// The ceiling roots always start under the soil: none while the eye is still near the surface (the first and last metres of a way
+// down and up), and never higher than just below the ground above them. Deep in the rooms they grow as before. ?ceilingroots=before = as before
+const CEILING_ANY=/[?&]ceilingroots=before\b/.test(location.search+'&'+(()=>{try{return parent.location.search;}catch{return '';}})());
+function mirrorBelowGround(ax,ay,az,bx,by,bz){return CEILING_ANY||MIRROR_SURFACE||Math.max(ay,by)<Math.min(gardenWorldHeight(ax,az),gardenWorldHeight(bx,bz))-.05;}
 function mirrorSeedCeiling(g,kind,amount){
  const m=H.rootMirror,cam=g.camera,f=m.tmp.forward;cam.getWorldDirection(f);f.y=0;if(f.lengthSq()<1e-4)f.set(0,0,-1);f.normalize();
  const ahead=1.8+Math.random()*4.5,side=(Math.random()-.5)*3.6;
  const x=cam.position.x+f.x*ahead-f.z*side,z=cam.position.z+g.origin+f.z*ahead+f.x*side;
- m.sim.seed(x,cam.position.y+2.3,z,kind,amount,4.1,true);m.seeded++;
+ let y=cam.position.y+2.3;
+ if(!CEILING_ANY){if(cam.position.y>gardenWorldHeight(cam.position.x,cam.position.z+g.origin)-1.6)return;y=Math.min(y,gardenWorldHeight(x,z)-.35);}
+ m.sim.seed(x,y,z,kind,amount,4.1,true);m.seeded++;
 }
 function watchUpwardGrowth(g,a,dt,underground){
  const m=H.rootMirror,w=m.watch??={air:0,snare:0,canopy:new WeakMap(),narrative:null,quiet:0,airAt:-9,snareAt:-9};
@@ -18454,7 +18539,7 @@ H.PlantMeshoptDecoder=MeshoptDecoder;
    `);
   };
   material.customProgramCacheKey=()=>key+'-calendar-'+(fern?'fern':'moss')+'-1';material.needsUpdate=true;
-  detail.scanMeshes++;scanPlants.push({mesh,chunk,fern,base:mesh.instanceMatrix.array.slice(),height:-1});return true;
+  detail.scanMeshes++;const base=mesh.instanceMatrix.array.slice();mesh.userData.hagenBase=base;scanPlants.push({mesh,chunk,fern,base,height:-1});return true;
  }
  const previous=H.updateNaturalRealm;
  H.updateNaturalRealm=(g,a,dt)=>{
@@ -22000,7 +22085,8 @@ window.HagenTitleArt=()=>"<svg class=\"filaments\" viewBox=\"0 0 1000 440\" role
     const link=children[i];if(link.name!=='Living link from the existing root to its crown')continue;
     const path=link.geometry.parameters?.path,end=path?.points?.at(-1);if(!end||Math.hypot(end.x-old.x,end.z-old.z)>.05)continue;
     const anchor=e.mainCurve.getPointAt(0),tip=new T.Vector3(tree.position.x,tree.position.y+.06,tree.position.z),middle=anchor.clone().lerp(new T.Vector3(tip.x,tip.y+.01,tip.z),.5).add(new T.Vector3(0,.12,.2));
-    const curve=new T.CatmullRomCurve3([anchor,middle,tip]),replacement=rootTube(curve,.06,link.material,40);link.geometry.dispose();link.geometry=replacement.geometry;
+    const wind=windingRootStretch(anchor,tip,e.chunk.index*131+e.portal.group*17+(tree.position.x<e.x?-3:3)+13,(px,pz)=>gardenWorldHeight(px,pz+e.chunk.offset),.1);
+    const curve=curveUnderPonds(new T.CatmullRomCurve3(wind?[anchor,...wind,tip]:[anchor,middle,tip]),e.chunk.pools,.06),replacement=rootTube(curve,.06,link.material,40);link.geometry.dispose();link.geometry=replacement.geometry;
     const thread=children[i+1],positions=thread?.geometry?.attributes.position;
     if(thread?.isLineSegments&&positions?.count===144){for(let j=0;j<72;j++){const a=curve.getPointAt(j/72),b=curve.getPointAt((j+1)/72);positions.setXYZ(j*2,a.x,a.y,a.z);positions.setXYZ(j*2+1,b.x,b.y,b.z);}positions.needsUpdate=true;thread.geometry.computeBoundingSphere();}
    }
@@ -22856,6 +22942,8 @@ globalThis.HagenQuietGarden={
 (()=>{
  const query=new URLSearchParams(location.search);if(!H.quickGarden||query.has('projection')||query.get('light-budget')==='original')return;
  const LIGHT_FADE=query.get('lightfade')!=='0'&&(()=>{try{return new URLSearchParams(parent.location.search).get('lightfade')!=='0';}catch{return true;}})();
+ // 27 Dec: lights are chosen by their distance across the ground, so flying higher keeps the same mushroom light below (it used to switch off). ?lightlevel=0 = as before
+ const LEVEL=!/[?&]lightlevel=0\b/.test(location.search+'&'+(()=>{try{return parent.location.search;}catch{return '';}})());
  const T=THREE,R=H.lightPool={slots:6,sources:0,active:0,overflow:0,maxOmittedInfluence:0},pool=[],sources=new Map(),rank=[];
  let scene,disposed=false;
  const previous=H.updateNaturalRealm;
@@ -22873,7 +22961,7 @@ globalThis.HagenQuietGarden={
   for(const [light,record] of sources){
    let visible=true,attached=false;for(let p=light;p;p=p.parent){if(!p.visible)visible=false;if(p===scene){attached=true;break;}}
    if(!attached){sources.delete(light);continue;}if(!visible||!(record.mask&g.camera.layers.mask)||light.intensity<=0)continue;
-   light.getWorldPosition(record.position);const distance=record.position.distanceTo(g.camera.position),range=light.distance;if(range>0&&distance>=range)continue;
+   light.getWorldPosition(record.position);const distance=LEVEL?Math.hypot(record.position.x-g.camera.position.x,record.position.z-g.camera.position.z):record.position.distanceTo(g.camera.position),range=light.distance;if(range>0&&distance>=range)continue;
    // Smooth range falloff keeps selection stable as the visitor walks.
    const attenuation=range>0?Math.pow(1-Math.pow(distance/range,4),2):1;record.influence=light.intensity*attenuation/Math.pow(Math.max(.5,distance),light.decay);rank.push(record);
   }
@@ -22886,7 +22974,7 @@ globalThis.HagenQuietGarden={
   for(const [light,record] of sources){
    let visible=true,attached=false;for(let p=light;p;p=p.parent){if(!p.visible)visible=false;if(p===scene){attached=true;break;}}
    if(!attached){sources.delete(light);continue;}record.selected=false;record.reach=0;if(!visible||!(record.mask&g.camera.layers.mask)||light.intensity<=0){record.shown=0;continue;}
-   light.getWorldPosition(record.position);const distance=record.position.distanceTo(g.camera.position),range=light.distance;
+   light.getWorldPosition(record.position);const distance=LEVEL?Math.hypot(record.position.x-g.camera.position.x,record.position.z-g.camera.position.z):record.position.distanceTo(g.camera.position),range=light.distance;
    const reach=range>0?(distance<range?1:distance<range*1.5?(t=>t*t*(3-2*t))((range*1.5-distance)/(range*.5)):0):1;if(reach<=0)continue;record.reach=reach;
    const attenuation=range>0&&distance<range?Math.pow(1-Math.pow(distance/range,4),2):1e-4;record.influence=light.intensity*reach*attenuation/Math.pow(Math.max(.5,distance),light.decay);rank.push(record);
   }
@@ -24517,6 +24605,91 @@ float stemNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mi
  R.dispose=()=>{ground?.geometry.dispose();ground?.material.dispose();ground?.removeFromParent();woodGeometry.dispose();leafGeometry.dispose();woodMaterial.dispose();leafMaterial.dispose();};const dispose=H.dispose;H.dispose=(...args)=>{R.dispose();return dispose?.(...args);};
 })();
 
+
+// 27 Dec: ferns, leaves, stems and saplings grew up inside the transparent mushrooms (the small golden domes, the big golden and white
+// mushrooms, the blue one). Once a garden section has its plants, those whose foot stands inside a mushroom's footprint are taken away
+// there; moss stays, so the mushrooms still sit in the ground, and the mushrooms themselves are untouched. ?mushclear=0 = as before
+(()=>{
+ let q=location.search;try{q+='&'+parent.location.search;}catch{}if(/[?&]mushclear=0\b/.test(q))return;
+ const T=THREE,R=H.mushroomClearing={removed:0,passes:0},seen=new Map(),M=new T.Matrix4(),P=new T.Vector3(),V=new T.Vector3();
+ const PLANT=/fern|woodland stems|woodland leaves|Røsslyng|nettle|fir_sapling|Living branch voices|seedhead|grass|sedge|reed/i,KEEP=/moss|aerial forest|stone|rock/i;
+ function footprints(g,chunk){const out=[];
+  chunk.groups?.['08_MEMBRANES']?.children.forEach(o=>{if(o.isMesh&&o.geometry?.type==='SphereGeometry'){o.getWorldPosition(V);out.push([V.x,V.z,o.geometry.parameters.radius*Math.max(o.scale.x,o.scale.z)*1.05+.06]);}});
+  for(const f of chunk.figures||[]){f.body.getWorldPosition(V);out.push([V.x,V.z,1.35*(f.base||1)]);}
+  if(chunk.index===0){const b=g.scene.getObjectByName('Blue mushroom over the way down');if(b){b.getWorldPosition(V);out.push([V.x,V.z,1.45]);}}
+  return out;}
+ function plants(chunk){const list=[];chunk.root.traverse(o=>{if(o.isInstancedMesh&&o.count&&!KEEP.test(o.name)&&PLANT.test(o.name))list.push(o);});return list;}
+ function clear(g,chunk,list){const fp=footprints(g,chunk);if(!fp.length)return;chunk.root.updateMatrixWorld(true);
+  for(const o of list){const a=o.instanceMatrix.array,b=o.userData.hagenBase;let hit=false;
+   for(let i=0;i<o.count;i++){if(a[i*16+15]===0)continue;M.fromArray(a,i*16);P.setFromMatrixPosition(M).applyMatrix4(o.matrixWorld);if(!fp.some(([x,z,r])=>Math.hypot(P.x-x,P.z-z)<r))continue;
+    for(let k=0;k<16;k++){a[i*16+k]=0;if(b)b[i*16+k]=0;}hit=true;R.removed++;}
+   if(hit)o.instanceMatrix.needsUpdate=true;}
+  R.passes++;}
+ let clock=0;const previous=H.updateNaturalRealm;
+ H.updateNaturalRealm=(g,a,dt)=>{previous?.(g,a,dt);clock-=dt||0;if(clock>0)return;clock=1.5;
+  try{for(const chunk of g.chunks.values()){if(!chunk.root?.visible)continue;const list=plants(chunk),sig=list.reduce((s,o)=>s+o.count+o.id*7,0)+(chunk.figures?.length||0)*1e6;if(seen.get(chunk)===sig)continue;seen.set(chunk,sig);clear(g,chunk,list);}}catch(err){R.error=String(err);}
+ };
+})();
+
+// 27 Dec: the mushrooms' light reaches the forest floor and the mist around them. Each big luminous mushroom (golden, white and
+// blue, with their small domes) lights the soil and moss softly in its own colour, and the air around it glows as if its light were
+// caught in the ground mist, the same from every angle and height. Both follow the mushroom's light, so its sound response reaches
+// them. No extra lights, no global brightness, no bloom. Tried and not kept: both are OFF and kept only for comparison:
+// ?groundglow=a|b|c = light on the soil, ?mistglow=1 = glow in the air (gl_mist=<n>).
+(()=>{
+ let q=location.search;try{q+='&'+parent.location.search;}catch{}const m=q.match(/[?&]groundglow=([abc])\b/);if(!m&&!/[?&]mistglow=1\b/.test(q))return;
+ const P=new URLSearchParams(q.replace(/^[^?]*\?/,'').replace(/[?]/g,'&')),mode=m?.[1]||'none',T=THREE,N=8,MIST=/[?&]mistglow=1\b/.test(q);
+ const R=H.groundLight={mode,mist:MIST,patched:0,sources:0};
+ const A=Array.from({length:N},()=>new T.Vector4()),B=Array.from({length:N},()=>new T.Vector4()),U={glA:{value:A},glB:{value:B}};
+ const GLOW=+(P.get('gl_glow')??(mode==='a'?9:mode==='b'?15:mode==='c'?11:0)),REACH=+(P.get('gl_r')??1.8),WIDE=mode==='c'?1.4:1,REST=mode==='c'?.2:0,MISTK=+(P.get('gl_mist')??.09);
+ // Glow in the air: the light the mist scatters along each line of sight through a soft, low ellipsoid round each mushroom (closed form,
+ // so it is the same from every angle). [0] view up + flattening, [1..N] view centre + radius, [N+1..2N] colour, [2N+1] fog density + strength
+ const MG=Array.from({length:2*N+2},()=>new T.Vector4());
+ const MGFN=`uniform vec4 mgData[${2*N+2}];
+float mgErf(float x){float x2=x*x;return sign(x)*sqrt(1.-exp(-x2*(1.2732+.147*x2)/(1.+.147*x2)));}
+vec3 mgGlow(vec3 v){float L=length(v);if(L<1e-3)return vec3(0.);vec3 d=v/L,up=mgData[0].xyz;float kk=mgData[0].w,du=dot(d,up),Aq=max(.05,1.-kk*du*du),sa=sqrt(Aq),fd=mgData[${2*N+1}].x;vec3 sum=vec3(0.);
+for(int i=0;i<${N};i++){vec4 c=mgData[1+i];if(c.w<=0.)continue;float cu=dot(c.xyz,up),Bq=dot(d,c.xyz)-kk*du*cu,Cq=dot(c.xyz,c.xyz)-kk*cu*cu,tc=Bq/Aq,m2=max(0.,Cq-Bq*tc)/(c.w*c.w);if(m2>7.)continue;
+float tt=max(0.,tc);sum+=mgData[${N+1}+i].rgb*exp(-m2)*c.w/sa*.8862*(mgErf(sa*(L-tc)/c.w)-mgErf(sa*(min(L,1.2)-tc)/c.w))*exp(-fd*fd*tt*tt);}
+return sum*mgData[${2*N+1}].y;}
+`;
+ let dome=null;
+ if(MIST){const S=T.ShaderChunk;
+  S.fog_pars_vertex+='\n#ifdef USE_FOG\nvarying vec3 vMgView;\n#endif\n';S.fog_vertex+='\n#ifdef USE_FOG\nvMgView=mvPosition.xyz;\n#endif\n';
+  S.fog_pars_fragment+='\n#ifdef USE_FOG\nvarying vec3 vMgView;\n'+MGFN+'#endif\n';S.fog_fragment+='\n#if defined(USE_FOG)&&defined(OPAQUE)\ngl_FragColor.rgb+=mgGlow(vMgView);\n#endif\n';
+  for(const k in T.ShaderLib){const u=T.ShaderLib[k].uniforms;if(u?.fogColor)u.mgData={value:MG};}   // arrays are copied by reference, so every material shares these vectors
+  // Where no surface is (the open sky between the trunks) the glow is drawn on a far sphere instead.
+  dome=new T.Mesh(new T.SphereGeometry(90,32,16),new T.ShaderMaterial({name:'Mist glow where no surface is',uniforms:{mgData:{value:MG}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.BackSide,fog:false,
+   vertexShader:'varying vec3 vMgView;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);vMgView=mv.xyz;gl_Position=projectionMatrix*mv;}',
+   fragmentShader:'varying vec3 vMgView;\n'+MGFN+'void main(){gl_FragColor=vec4(mgGlow(vMgView),1.);}'}));
+  dome.name='Mist glow where no surface is';dome.frustumCulled=false;dome.renderOrder=-1e6;dome.matrixAutoUpdate=false;}
+ function patch(mat){if(!mat?.isMeshStandardMaterial||mat.userData.groundLight)return;mat.userData.groundLight=true;
+  const prev=mat.onBeforeCompile,key=mat.customProgramCacheKey();
+  mat.onBeforeCompile=function(s,r){prev?.call(this,s,r);s.uniforms.glA=U.glA;s.uniforms.glB=U.glB;
+   s.vertexShader='varying vec3 glW;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n#ifdef USE_INSTANCING\nglW=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;\n#else\nglW=(modelMatrix*vec4(transformed,1.)).xyz;\n#endif');
+   s.fragmentShader='varying vec3 glW;uniform vec4 glA['+N+'],glB['+N+'];\n'+s.fragmentShader.replace('#include <opaque_fragment>','{float occ=1.,near=0.;vec3 pool=vec3(0.);\nfor(int i=0;i<'+N+';i++){vec4 a=glA[i];if(a.z<=0.)continue;vec4 b=glB[i];float d=length(glW.xz-a.xy);\nocc*=1.-a.w*(1.-smoothstep(a.z*.2,a.z,d));\nif(b.w>0.){float p=exp(-d*d/(b.w*b.w));pool+=b.rgb*p;near=max(near,exp(-d*d/(4.*b.w*b.w)));}}\nvec3 add=(diffuseColor.rgb*.5+vec3(.012))*pool;add/=1.+3.*dot(add,vec3(.3333));\noutgoingLight=outgoingLight*occ*(1.-'+REST.toFixed(2)+'*(1.-near))+add;}\n#include <opaque_fragment>');};
+  mat.customProgramCacheKey=()=>key+'-groundlight2-'+mode;mat.needsUpdate=true;R.patched++;}
+ const V=new T.Vector3(),src=[],blue=new T.Color('#6f9fe8'),fade=d=>1-THREE.MathUtils.smoothstep(d,30,42);let blueBody=null,blueSkin=null,scan=0,on=0,fogD=.03;
+ function gather(g){src.length=0;const c=g.camera.position;
+  for(const f of g.figures||[]){if(!f.body.parent)continue;let vis=true;for(let o=f.body;o;o=o.parent)if(!o.visible){vis=false;break;}if(!vis)continue;f.body.getWorldPosition(V);src.push({x:V.x,y:V.y,z:V.z,s:f.body.scale.x,col:f.light.color,e:Math.max(.6,(f.light?.intensity||3.4)/3.4)});}
+  if(!blueBody?.parent){blueBody=g.scene.getObjectsByProperty('name','Blue mushroom over the way down').find(o=>o.isGroup)||null;blueSkin=null;blueBody?.traverse(o=>{if(o.material?.name==='Blue mushroom skin')blueSkin=o.material;});}
+  if(blueBody?.visible){blueBody.getWorldPosition(V);src.push({x:V.x,y:V.y,z:V.z,s:blueBody.scale.x,col:blue,e:1+.8*(blueSkin?.uniforms?.level?.value||0)});}
+  for(const s of src){s.d=Math.hypot(s.x-c.x,s.z-c.z);s.w=fade(s.d);}   // across the ground, so flying higher does not change which ones glow
+  src.sort((a,b)=>a.d-b.d);src.length=Math.min(src.length,H.phonePictures?.on?4:N);R.sources=src.filter(s=>s.w>0).length;}
+ function view(cam){const vm=cam.matrixWorldInverse;V.set(0,1,0).transformDirection(vm);MG[0].set(V.x,V.y,V.z,1-1/(.85*.85));
+  for(let i=0;i<N;i++){const s=src[i];if(!s||!on||s.w<=0){MG[1+i].w=0;continue;}V.set(s.x,s.y+1.5*s.s,s.z).applyMatrix4(vm);MG[1+i].set(V.x,V.y,V.z,1.5*s.s);const k=s.e*s.w*on;MG[1+N+i].set(s.col.r*k,s.col.g*k,s.col.b*k,0);}
+  MG[2*N+1].set(fogD,MISTK,0,0);
+  if(dome){dome.visible=on>0;dome.position.setFromMatrixPosition(cam.matrixWorld);dome.updateMatrix();dome.matrixWorld.copy(dome.matrix);}}
+ let hooked=null;
+ const previous=H.updateNaturalRealm;
+ H.updateNaturalRealm=(g,a,dt)=>{previous?.(g,a,dt);
+  if(hooked!==g.scene){hooked=g.scene;const before=g.scene.onBeforeRender;g.scene.onBeforeRender=function(r,sc,cam,...rest){before?.call(this,r,sc,cam,...rest);if(MIST&&cam?.isCamera)view(cam);};if(dome)g.scene.add(dome);}
+  if(GLOW>0&&(scan-=dt||0)<=0){scan=++R.scans>20?10:1;for(const chunk of g.chunks.values())chunk.groups?.['01_EARTH']?.children.forEach(o=>{if(o.isMesh&&o.material?.map)patch(o.material);});g.scene.traverse(o=>{if(o.isInstancedMesh&&/^Near-field moss_01|moss cushion/i.test(o.name))patch(o.material);});}
+  try{on=H.journey?.phase==='surface'?1-THREE.MathUtils.smoothstep(H.journey?.depth||0,.1,.8):0;fogD=g.scene.fog?.density||.03;gather(g);
+   for(let i=0;i<N;i++){const s=src[i];if(!s||s.w<=0){A[i].set(0,0,0,0);B[i].set(0,0,0,0);continue;}const k=s.e*s.w*GLOW;A[i].set(s.x,s.z,.8*s.s,.42*s.w);B[i].set(s.col.r*k,s.col.g*k,s.col.b*k,REACH*s.s*WIDE);}
+  }catch(err){R.error=String(err);}
+ };
+ R.scans=0;
+})();
 
 // Aerial forest C: distant woodland around the camera (Hagen's own bark trunks, scanned firs, near-field moss/ferns, birch/rowan saplings).
 (()=>{
