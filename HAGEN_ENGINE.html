@@ -2726,10 +2726,10 @@ function streamGarden(g){
  // 27 Dec (a phone froze and crashed just after coming up from a root): on phones the garden sections are left
  // as they are while the visitor goes down and is in the roots, and for 5 s after coming up only what lies behind is let go; the next section is
  // built after that, so it no longer lands on top of the way up (its shaders and the soil one rises through). The section one stands in,
- // and a section to rise into, are never held back. ?phonehold=0 = as before
- if(PHONE_HOLD&&H.phonePictures?.on){const ph=H.journey?.phase,now=performance.now(),at=Math.floor((4-g.player.z)/80);if(ph&&ph!=='surface')g.phoneUnderAt=now;
+ // and a section to rise into, are never held back; the entrance does not count as being under. ?phonehold=0 = as before
+ if(PHONE_HOLD&&H.phonePictures?.on){const ph=H.journey?.phase,now=performance.now(),at=Math.floor((4-g.player.z)/80);const under=ph==='roots'||ph==='descending'||ph==='ascending';if(under)g.phoneUnderAt=now;
   if(!Number.isInteger(H.journey?.localExit?.targetIndex)&&g.chunks.has(at)){
-   if(ph==='roots'||ph==='descending'||ph==='ascending'){g.phoneHeld=(g.phoneHeld||0)+1;return;}
+   if(under){g.phoneHeld=(g.phoneHeld||0)+1;return;}
    if(ph==='surface'&&now-(g.phoneUnderAt??-1e9)<5000){trimGardenSections(g);g.phoneHeld=(g.phoneHeld||0)+1;return;}}}
  trimGardenSections(g);const here=Math.floor((4-g.player.z)/80),preferred=gardenNeighbour(g),targets=[H.journey?.localExit?.targetIndex,here,preferred,here-1,here+1].filter((n,i,a)=>Number.isInteger(n)&&a.indexOf(n)===i),index=targets.find(n=>!g.chunks.has(n)&&!g.jobs.has(n));
  if(index!==undefined)g.jobs.set(index,buildGardenSection(g,index));
@@ -31640,6 +31640,7 @@ H.textStage={log:[],
  const note=(p,scope)=>{P.log.push({id:p.id,scope,t:Math.round(performance.now()/1000)});if(P.log.length>60)P.log.shift();};
  const start=(place,scope,strict)=>{const c=P.choose(place,strict);if(!c)return false;const it=take(c,scope);if(!put(it,scope,scope==='surface'?6.4:4.8)){P.reading=null;return false;}P.rest=0;note(c.p,scope);return true;};
  P.start=start;
+ const ALONGSIDE_PEARL=/[?&]alongsidepearl=1\b/.test(q);
  P.step=(dt,env)=>{
   if(H.v47Shell?.open)P.sea=true;
   const n=H.narrative,scope=rootStoryScope();if(env.covered||!n||!scope)return;
@@ -31668,8 +31669,9 @@ H.textStage={log:[],
     if(near<6&&P.rest>45&&((old&&start('grow-back',scope))||start('grow',scope)))return;
    }
   }
-  // by the pearl at an Alongside entrance, where the two lights live: the Alongside poems
-  if(scope==='surface'&&H.twoLights?.near<4.5&&P.rest>20){if(!start('alongside',scope,true))P.rest=0;return;}
+  // by the pearl at an Alongside entrance, where the two lights live: the Alongside poems. 27 Dec: the Alongside poems belong down in the root
+  // with the two lights, so they are no longer read above ground by the pearl. ?alongsidepearl=1 = as before
+  if(scope==='surface'&&ALONGSIDE_PEARL&&H.twoLights?.near<4.5&&P.rest>20){if(!start('alongside',scope,true))P.rest=0;return;}
   if(scope==='surface'&&H.v47Shell?.near<14&&P.rest>45){if(!start('shell',scope))P.rest=0;return;}
   if(scope==='blue'){if(P.rest>20&&!start('blue',scope,true))P.rest=0;return;}
   if(P.still>40&&P.rest>45){P.still=0;if(start('still',scope))return;}

@@ -334,7 +334,7 @@ addEventListener('DOMContentLoaded',()=>{
 
  const FILM_VERSION='20261219-goldenroots';
  // 18 Dec: an upright phone (chosen once, at load, so the preloaded file is the one played) gets the native portrait film
- const PORTRAIT_FILM=matchMedia('(orientation:portrait) and (max-aspect-ratio:3/4)').matches,PORTRAIT_VERSION='20261219-portrait2';
+ const PORTRAIT_FILM=matchMedia('(orientation:portrait) and (max-aspect-ratio:3/4)').matches,PORTRAIT_VERSION='20261227-portrait3';   // 27 Dec: the phone films re-encoded lighter (about 3.9 instead of 7.5 Mbit/s, same picture size and sound), so the garden can load behind them on mobile data
  const filmURL=l=>PORTRAIT_FILM?'assets/intro/visitor-'+l+'-portrait.mp4?v='+PORTRAIT_VERSION:'assets/intro/visitor-'+l+'.mp4?v='+FILM_VERSION;
 
 
@@ -507,7 +507,9 @@ addEventListener('DOMContentLoaded',()=>{
  // an outdated list only lowers the gain. The engine page itself is not in it (a frame's page is cached apart from fetches).
  // Where the garden is prepared behind the film, both start earlier, so a visitor who skips the film waits less: after the opening shot, as soon
  // as the film is at least 15 s ahead in its own download. No new file starts while that lead is under 10 s. ?early=0 = only a complete film.
- const EARLY=FILM_BUILD&&query.get('early')!=='0',filmLead=()=>{const d=movie.duration,b=movie.buffered,end=b.length?b.end(b.length-1):0;return d>0&&end>=d-.5?Infinity:end-movie.currentTime;};
+ // 27 Dec: phones too, for the downloading only (with the lighter film the connection stood idle until the film was complete); building still waits for
+ // the film's end on phones. ?phoneearly=0 = phones only after a complete film, as before
+ const EARLY=(FILM_BUILD||query.get('phoneearly')!=='0')&&query.get('early')!=='0',filmLead=()=>{const d=movie.duration,b=movie.buffered,end=b.length?b.end(b.length-1):0;return d>0&&end>=d-.5?Infinity:end-movie.currentTime;};
  let preload=null;
  function preloadGarden(){
   if(preload||engineRequested||filmFinished||query.get('preload')==='0')return;
