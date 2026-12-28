@@ -8378,7 +8378,8 @@ H.warmPatternGeometry=(g,r)=>{
  if(!r.programsReady||r.phase==='active')return;
  // Only use the entry screen for optional uploads. Once exploration starts,
  // music and movement get the complete frame budget, including quiet moments.
- if(H.session.mode!=='waiting')return;
+ // 28 Dec (phones closed the page while flying): the queue kept the geometry and sections collected on the entry screen. Once exploring it lets go. ?warmqueue=old = as before
+ if(H.session.mode!=='waiting'){if(r.geometryWarmup&&!/[?&]warmqueue=old\b/.test(location.search))r.geometryWarmup.queue.length=0;return;}
  if(!r.geometryWarmup){
   const scene=new THREE.Scene();scene.fog=g.scene.fog;
   r.geometryWarmup={scene,chunks:new WeakSet(),rooms:new WeakSet(),geometries:new WeakMap(),queue:[],viewport:new THREE.Vector4(),count:0,maxMs:0};
@@ -17578,7 +17579,10 @@ H.gpuTextureFiles={"assets/realm/earth_color.jpg": "assets/gpu/realm/earth_color
  // visitors that wait for state set later (e.g. rootUniforms), each consumer still makes a full walk after a change at most every 2 s,
  // and only one full walk runs per frame. ?scanfull=1 = the previous behaviour.
  let qs=location.search;try{qs+='&'+parent.location.search;}catch{}
- const FULL=/[?&]scanfull=1(&|$)/.test(qs),log=[];let logBase=0,fullFrame=-1;R.incremental=0;R.full=0;R.mode=FULL?'full':'incremental';
+ const FULL=/[?&]scanfull=1(&|$)/.test(qs),log=[];let logBase=0,fullFrame=-1,lastSweep=0;
+ // 28 Dec (phones closed the page while flying): the list of added objects kept up to 8000 of them after their garden section was removed, with all their geometry.
+ // Every 2 s objects no longer in a scene are let go; one that comes back is added and listed again. ?scanlog=old = as before
+ const SWEEP=!/[?&]scanlog=old\b/.test(qs);R.incremental=0;R.full=0;R.mode=FULL?'full':'incremental';
  for(const name of ['add','remove','clear']){
   const original=proto[name];proto[name]=function(...args){const result=original.apply(this,args);dirty(this);
    if(name==='add'&&!FULL){for(const o of args)if(o?.isObject3D)log.push(o);if(log.length>8000){logBase+=4000;log.splice(0,4000);}}
@@ -17593,8 +17597,9 @@ H.gpuTextureFiles={"assets/realm/earth_color.jpg": "assets/gpu/realm/earth_color
   const behind=!st||st.serial<logBase;
   if(FULL||force||behind||(now-st.fullAt>2000&&fullFrame!==frame)){
    root.traverse(visit);consumers.set(key,{version,serial:end,fullAt:now});R.scans++;R.full++;if(!behind&&!force)fullFrame=frame;return;}
+  if(SWEEP&&now-lastSweep>2000){lastSweep=now;for(let i=0;i<log.length;i++){const o=log[i];if(!o)continue;let top=o;while(top.parent)top=top.parent;if(!top.isScene)log[i]=null;}}
   const done=new Set();
-  for(let i=st.serial-logBase;i<log.length;i++){const o=log[i];if(done.has(o)||!within(o,root))continue;done.add(o);o.traverse(visit);}
+  for(let i=st.serial-logBase;i<log.length;i++){const o=log[i];if(!o||done.has(o)||!within(o,root))continue;done.add(o);o.traverse(visit);}
   st.version=version;st.serial=end;R.incremental++;
  };
 })();
@@ -24611,7 +24616,8 @@ float stemNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mi
 // there; moss stays, so the mushrooms still sit in the ground, and the mushrooms themselves are untouched. ?mushclear=0 = as before
 (()=>{
  let q=location.search;try{q+='&'+parent.location.search;}catch{}if(/[?&]mushclear=0\b/.test(q))return;
- const T=THREE,R=H.mushroomClearing={removed:0,passes:0},seen=new Map(),M=new T.Matrix4(),P=new T.Vector3(),V=new T.Vector3();
+ // 28 Dec (phones closed the page while flying): 'seen' was a Map and kept every garden section passed, with all its geometry; a WeakMap lets a removed section go. ?mushseen=map = as before
+ const T=THREE,R=H.mushroomClearing={removed:0,passes:0},seen=/[?&]mushseen=map\b/.test(q)?new Map():new WeakMap(),M=new T.Matrix4(),P=new T.Vector3(),V=new T.Vector3();
  const PLANT=/fern|woodland stems|woodland leaves|Røsslyng|nettle|fir_sapling|Living branch voices|seedhead|grass|sedge|reed/i,KEEP=/moss|aerial forest|stone|rock/i;
  function footprints(g,chunk){const out=[];
   chunk.groups?.['08_MEMBRANES']?.children.forEach(o=>{if(o.isMesh&&o.geometry?.type==='SphereGeometry'){o.getWorldPosition(V);out.push([V.x,V.z,o.geometry.parameters.radius*Math.max(o.scale.x,o.scale.z)*1.05+.06]);}});
