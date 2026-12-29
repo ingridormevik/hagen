@@ -2944,7 +2944,39 @@ function* buildGardenSection(parent,index){
  const poolBeside=(()=>{try{return new URLSearchParams(location.search+'&'+parent.location.search.slice(1)).get('poolbeside')!=='0';}catch{return new URLSearchParams(location.search).get('poolbeside')!=='0';}})();
  const poolSpot=z0=>{if(!poolBeside||z0!==-60)return [gardenPath(z0)+1.5,z0];const soil=world.ecology,nodes=(soil?.nodes||[]).map(n=>{const z=[-9,-32,-54,-76][n.group]-(n.y-.775)*65;return [gardenPath(z)+(n.x-[.27,.74,.51,.05][n.group])*23+[-1.5,1.7,.3,-3][n.group],z];});
   let best=null;for(const z of [-65.5,-66.5,-67.5])for(const dx of [0,1.5,2.5]){const x=gardenPath(z)+dx,d=nodes.length?Math.min(...nodes.map(([nx,nz])=>Math.hypot((x-nx)/3.3,(z-nz)/2.2))):9;if(!best||d>best[2])best=[x,z,d];}return [best[0],best[1]];};
- const pools=[];for(const z0 of [-22,-43,-60]){const [x,z]=poolSpot(z0),y=gardenHeight(x,z)+.06;const water=new T.Mesh(new T.CircleGeometry(1,64),new T.MeshStandardMaterial({color:'#526966',transparent:true,opacity:.65,metalness:.8,roughness:.17,side:T.DoubleSide}));water.rotation.x=-Math.PI/2;water.scale.set(3.3,2.2,1);water.position.set(x,y,z);groups['05_WATER_MIRROR'].add(water);pools.push({x,y,z});}
+ // 28 Dec: the ponds lay 1.5 m from the path whatever stood there, and two reached into a mushroom with its
+ // small domes (up to about 3 m around it). Each pond now takes the nearest place where its whole edge keeps 3.6 m from every mushroom, wherever
+ // in its 3 m range the mushroom stands. ?pondspot=old = as before
+ const POND_CLEAR=!(()=>{try{return /[?&]pondspot=old\b/.test(location.search+'&'+parent.location.search);}catch{return /[?&]pondspot=old\b/.test(location.search);}})();
+ const clearSpot=(z0,first)=>{const figs=[];for(const [fz,fx] of [[-14,-2.1],[-37,2.5],[-60,1.2]])for(const dz of [-1.5,-.75,0,.75,1.5])figs.push([gardenPath(fz+dz)+fx,fz+dz]);
+  const clearance=(px,pz)=>{let m=Infinity;for(let k=0;k<48;k++){const a=k/48*Math.PI*2,ex=px+Math.cos(a)*3.3,ez=pz+Math.sin(a)*2.2;for(const [fx,fz] of figs){const inside=Math.hypot((fx-px)/3.3,(fz-pz)/2.2)<1;m=Math.min(m,inside?-1:Math.hypot(ex-fx,ez-fz));}}return m;};
+  let best=null;for(let dz=-7;dz<=7;dz+=.5)for(const side of [1,-1])for(const off of [1.5,2.5,3.5,4.5]){const z=first[1]+dz,x=gardenPath(z)+side*off,c=clearance(x,z),cost=Math.abs(dz)+Math.abs(x-first[0])*.5;
+   const ok=c>=3.6;if(!best||ok&&(!best.ok||cost<best.cost)||!ok&&!best.ok&&c>best.c)best={x,z,c,cost,ok};}
+  return [best.x,best.z];};
+ const pools=[];for(const z0 of [-22,-43,-60]){const [x,z]=POND_CLEAR?clearSpot(z0,poolSpot(z0)):poolSpot(z0),y=gardenHeight(x,z)+.06;const water=new T.Mesh(new T.CircleGeometry(1,64),new T.MeshStandardMaterial({color:'#526966',transparent:true,opacity:.65,metalness:.8,roughness:.17,side:T.DoubleSide}));water.rotation.x=-Math.PI/2;water.scale.set(3.3,2.2,1);water.position.set(x,y,z);groups['05_WATER_MIRROR'].add(water);pools.push({x,y,z});}
+ // 28 Dec: the garden earth is a coarse grid (a point every 1.5 m), so a 6.6 m pond
+ // could not sit in it: the flat water stood out wherever the grid dipped. Each pond now lies in a finely shaped hollow of its own: a shallow bed
+ // under the water, an organically wavy bank just above the water all round (so the water's edge is always in the soil) and ground that eases back
+ // into the garden earth; the coarse earth under it is lowered out of sight. ?pondbasin=0 = as before
+ if(!(()=>{try{return /[?&]pondbasin=0\b/.test(location.search+'&'+parent.location.search);}catch{return /[?&]pondbasin=0\b/.test(location.search);}})()){
+  const gpos=ground.attributes.position,orig=Float32Array.from(gpos.array),GX=33,coarse=(x,z)=>{const fx0=(x+24)/1.5,fy0=(z+76)/1.25,ix=Math.max(0,Math.min(31,Math.floor(fx0))),iy=Math.max(0,Math.min(63,Math.floor(fy0))),fx=fx0-ix,fy=fy0-iy,hv=(cx,cy)=>orig[((cy)*GX+cx)*3+1];
+   const ha=hv(ix,iy),hb=hv(ix,iy+1),hc=hv(ix+1,iy+1),hd=hv(ix+1,iy);return fx+fy<=1?ha+(hd-ha)*fx+(hb-ha)*fy:hc+(hb-hc)*(1-fx)+(hd-hc)*(1-fy);};
+  const earth=groups['01_EARTH'].children.find(o=>o.geometry===ground);
+  for(const q of pools){
+   const seed=q.z*1.7+q.x*.3,warp=a=>1.06+Math.sin(a*3+seed)*.045+Math.sin(a*7+seed*2.1)*.025+Math.sin(a*13+seed*.7)*.01;
+   const height=(x,z)=>{const dx=(x-q.x)/3.3,dz=(z-q.z)/2.2,e=Math.hypot(dx,dz),e2=e*warp(Math.atan2(dz,dx)),o=coarse(x,z),bank=Math.max(o,q.y+.035);
+    let h;if(e2<.98){const bed=q.y-.04-.16*THREE.MathUtils.smoothstep(.9-e2,0,.9);h=bed+(bank-bed)*THREE.MathUtils.smoothstep(e2,.8,.98);}else h=bank;
+    const out=THREE.MathUtils.smoothstep(e,1.2,1.95);return h+(o+.006-h)*out;};
+   const rings=[0,.2,.4,.55,.68,.76,.82,.86,.9,.93,.96,.99,1.02,1.06,1.1,1.16,1.24,1.34,1.46,1.6,1.75,1.88,1.95],A=72,pos=[],col=[],uv=[],idx=[],c=new T.Color();
+   for(let r=0;r<rings.length;r++)for(let k=0;k<A;k++){const a=k/A*Math.PI*2,e=rings[r],x=q.x+Math.cos(a)*e*3.3,z=q.z+Math.sin(a)*e*2.2,y=height(x,z);pos.push(x,y,z);uv.push((x+24)/48,(4-z)/80);
+    c.set(H.v60Floor?(Math.abs(x-gardenPath(z))<1.65?'#1f2f25':'#1b3431'):(Math.abs(x-gardenPath(z))<1.65?'#132b2e':'#17363a'));c.multiplyScalar((.82+earthlineHash(r*97+k*13+seed)*.3)*(e<1.12?.62+.38*THREE.MathUtils.smoothstep(e,.85,1.12):1));col.push(c.r,c.g,c.b);}
+   for(let r=0;r<rings.length-1;r++)for(let k=0;k<A;k++){const a=r*A+k,b=r*A+(k+1)%A,cc=(r+1)*A+(k+1)%A,d=(r+1)*A+k;idx.push(a,b,d,b,cc,d);}
+   const bg=new T.BufferGeometry();bg.setAttribute('position',new T.Float32BufferAttribute(pos,3));bg.setAttribute('color',new T.Float32BufferAttribute(col,3));bg.setAttribute('uv',new T.Float32BufferAttribute(uv,2));bg.setIndex(idx);bg.computeVertexNormals();
+   const basin=new T.Mesh(bg,earth?.material||new T.MeshStandardMaterial({vertexColors:true,roughness:1}));basin.name='Pond hollow';groups['01_EARTH'].add(basin);
+   for(let v=0;v<gpos.count;v++){const x=gpos.getX(v),z=gpos.getZ(v);if(Math.hypot((x-q.x)/3.3,(z-q.z)/2.2)<1.3)gpos.setY(v,Math.min(gpos.getY(v),q.y-.4));}
+  }
+  gpos.needsUpdate=true;ground.computeVertexNormals();ground.computeBoundingSphere();
+ }
  yield;
  // Mavka has no walkable 3D body/threshold here yet (a deliberately deferred
  // follow-up), but her nodes now exist in the shared soil graph and must
@@ -2952,6 +2984,7 @@ function* buildGardenSection(parent,index){
  // iterates every edge, not just three fixed figures) never reads undefined.
  const soil=world.ecology;g.pools=pools;g.nodePositions=soil.nodes.map(n=>{const z=[-9,-32,-54,-76][n.group]-(n.y-.775)*65,x=gardenPath(z)+(n.x-[.27,.74,.51,.05][n.group])*23+[-1.5,1.7,.3,-3][n.group];return new T.Vector3(x,gardenHeight(x,z)+.075,z);});
  const TRUNK_CLEAR=!/[?&]trunkclear=0\b/.test(location.search+'&'+(()=>{try{return parent.location.search;}catch{return '';}})());
+ const HYPHAE_OLD=/[?&]hyphae=old\b/.test(location.search+'&'+(()=>{try{return parent.location.search;}catch{return '';}})());
  const ROOT_MEANDER=!/[?&]rootcurve=0\b/.test(location.search+'&'+(()=>{try{return parent.location.search;}catch{return '';}})());
  const rootGeometry=[],rootPoints=[],rootColors=[],hyphae=[],palette=['#b38e65','#a7b198','#cecac0','#d7ae69'].map(c=>new T.Color(c));
  for(const edge of soil.edges){
@@ -2971,7 +3004,20 @@ function* buildGardenSection(parent,index){
    rootGeometry.push(tube);
   }
   for(let i=0;i<30;i++)for(const t of [i/30,(i+1)/30]){const p=curve.getPoint(t);rootPoints.push(p.x,underPond(pools,p.x,p.z,p.y+.075,0),p.z);rootColors.push(.2,.25,.21);}
-  for(let strand=0;strand<7;strand++)for(let i=0;i<22;i++)for(const t of [i/22,(i+1)/22]){const p=curve.getPoint(t),a=edge.phase+strand*.9+t*12,spread=Math.sin(t*Math.PI)*(.06+strand*.045);p.x+=Math.cos(a)*spread;p.z+=Math.sin(a)*spread;hyphae.push(p.x,underPond(pools,p.x,p.z,gardenHeight(p.x,p.z)+.025,0),p.z);}
+  if(HYPHAE_OLD){for(let strand=0;strand<7;strand++)for(let i=0;i<22;i++)for(const t of [i/22,(i+1)/22]){const p=curve.getPoint(t),a=edge.phase+strand*.9+t*12,spread=Math.sin(t*Math.PI)*(.06+strand*.045);p.x+=Math.cos(a)*spread;p.z+=Math.sin(a)*spread;hyphae.push(p.x,underPond(pools,p.x,p.z,gardenHeight(p.x,p.z)+.025,0),p.z);}}
+  else{
+   // 27 Dec: the fine threads along each root were a regular spiral of 22 straight pieces; on the longer, winding roots that read as angular loops
+   // and hexagon chains. Each thread now follows its root in short steps, wanders softly to one side and back, and sends out small curved side
+   // branches, as hyphae do. ?hyphae=old = as before
+   const clen=curve.getLength(),segs=Math.max(22,Math.min(90,Math.ceil(clen*4))),ground=(x,z)=>underPond(pools,x,z,gardenHeight(x,z)+.025,0),pt=new T.Vector3(),tg=new T.Vector3();
+   const at=(u,off)=>{curve.getPointAt(u,pt);curve.getTangentAt(u,tg);const l=Math.hypot(tg.x,tg.z)||1;return [pt.x-tg.z/l*off,pt.z+tg.x/l*off,tg.x/l,tg.z/l];};
+   for(let strand=0;strand<7;strand++){const ph=edge.phase*3.1+strand*1.7,side=strand%2?1:-1,reach=.05+strand*.04;let prev=null;
+    for(let i=0;i<=segs;i++){const u=i/segs,m=u*clen,env=Math.sin(u*Math.PI),off=side*reach*env*(.55+.45*Math.sin(m*.9+ph))+env*(Math.sin(m*2.3+ph*1.9)*.035+Math.sin(m*5.1+ph*.7)*.012);
+     const [x,z,dx,dz]=at(u,off),y=ground(x,z);if(prev)hyphae.push(...prev,x,y,z);prev=[x,y,z];
+     // a side branch every so often, curving away from the root and thinning out
+     if(i>1&&i<segs-1&&earthlineHash(edge.id*131+strand*37+i*7.3)<.2){const out=Math.sign(off)||side,len2=.12+.3*earthlineHash(edge.id*17+strand*5+i),turn=(earthlineHash(edge.id*29+i*3+strand)-.5)*.9,steps=4;let bx=x,bz=z,by=y,ang=Math.atan2(dz,dx)+out*(.6+.5*earthlineHash(i*11+strand*13+edge.id));
+      for(let k=1;k<=steps;k++){ang+=turn/steps;const nx=bx+Math.cos(ang)*len2/steps,nz=bz+Math.sin(ang)*len2/steps,ny=ground(nx,nz);hyphae.push(bx,by,bz,nx,ny,nz);bx=nx;bz=nz;by=ny;}}}}
+  }
  }
  const DOME_CLEAR=!/[?&]domeclear=0\b/.test(location.search+'&'+(()=>{try{return parent.location.search;}catch{return '';}})()),rootSamples=[];
  if(DOME_CLEAR)for(const c of g.curves)for(const p of c.getPoints(Math.max(20,Math.ceil(c.getLength()*5))))rootSamples.push(p.x,p.z);
@@ -8378,7 +8424,8 @@ H.warmPatternGeometry=(g,r)=>{
  if(!r.programsReady||r.phase==='active')return;
  // Only use the entry screen for optional uploads. Once exploration starts,
  // music and movement get the complete frame budget, including quiet moments.
- // 28 Dec (phones closed the page while flying): the queue kept the geometry and sections collected on the entry screen. Once exploring it lets go. ?warmqueue=old = as before
+ // 28 Dec (phones could run out of memory while flying): the queue kept every geometry and section collected on the entry screen and was only emptied there,
+ // so each section passed stayed in memory (about 45 MB more per section; a phone's in-app browser is closed at 1 to 1.5 GB). Once exploring, the queue lets go. ?warmqueue=old = as before
  if(H.session.mode!=='waiting'){if(r.geometryWarmup&&!/[?&]warmqueue=old\b/.test(location.search))r.geometryWarmup.queue.length=0;return;}
  if(!r.geometryWarmup){
   const scene=new THREE.Scene();scene.fog=g.scene.fog;
@@ -17580,8 +17627,9 @@ H.gpuTextureFiles={"assets/realm/earth_color.jpg": "assets/gpu/realm/earth_color
  // and only one full walk runs per frame. ?scanfull=1 = the previous behaviour.
  let qs=location.search;try{qs+='&'+parent.location.search;}catch{}
  const FULL=/[?&]scanfull=1(&|$)/.test(qs),log=[];let logBase=0,fullFrame=-1,lastSweep=0;
- // 28 Dec (phones closed the page while flying): the list of added objects kept up to 8000 of them after their garden section was removed, with all their geometry.
- // Every 2 s objects no longer in a scene are let go; one that comes back is added and listed again. ?scanlog=old = as before
+ // 28 Dec (phones could run out of memory while flying): the list of added objects kept up to 8000 of them even after their garden section was removed,
+ // and with them every geometry (about 190 MB after a flight past nine sections). Every 2 s objects no longer in a scene are let go; one that comes back
+ // is added again and listed again, so no consumer misses it. ?scanlog=old = as before
  const SWEEP=!/[?&]scanlog=old\b/.test(qs);R.incremental=0;R.full=0;R.mode=FULL?'full':'incremental';
  for(const name of ['add','remove','clear']){
   const original=proto[name];proto[name]=function(...args){const result=original.apply(this,args);dirty(this);
@@ -19530,7 +19578,10 @@ H.PlantMeshoptDecoder=MeshoptDecoder;
  // Cinematic retains native sharpness; Smooth adapts below its 1080p ceiling.
  const maxWidth=3840,maxHeight=2160;
  // H.renderScale is lowered by perf_governor.js when this machine cannot keep up.
- hagenNativePixelRatio=()=>{const q=H.presentationQuality||{maxWidth,maxHeight};return Math.min(devicePixelRatio||1,q.maxWidth/Math.max(1,innerWidth),q.maxHeight/Math.max(1,innerHeight));};
+ // 28 Dec (sharper, steadier pictures on phones): on phones the 1440p limit was read for a wide screen, so a phone held upright drew at about
+ // 1.7x its screen density and one held sideways at 3x. Phones now draw at 2x either way (long side up to 2560, short side up to 1440). ?phonecrisp=0 = as before
+ let crispQ=location.search;try{crispQ+='&'+parent.location.search;}catch{}const PHONE_CRISP=!/[?&]phonecrisp=0\b/.test(crispQ);
+ hagenNativePixelRatio=()=>{const q=H.presentationQuality||{maxWidth,maxHeight};if(PHONE_CRISP&&H.phonePictures?.on){const long=Math.max(1,innerWidth,innerHeight),short=Math.max(1,Math.min(innerWidth,innerHeight));return Math.min(devicePixelRatio||1,2,Math.max(q.maxWidth,q.maxHeight)/long,Math.min(q.maxWidth,q.maxHeight)/short);}return Math.min(devicePixelRatio||1,q.maxWidth/Math.max(1,innerWidth),q.maxHeight/Math.max(1,innerHeight));};
  H.prepare4KFrame=g=>{
   const ratio=hagenNativePixelRatio();if(g.renderer.getPixelRatio()!==ratio)g.renderer.setPixelRatio(ratio);
   g.performance4k={native:false,maxWidth,maxHeight,samples:0,pixelRatio:ratio};
@@ -23547,6 +23598,8 @@ globalThis.HagenListeningModel={create(storage,seed,now=()=>Date.now()){
    const twin=m.clone();twin.onBeforeCompile=m.onBeforeCompile;const key=m.customProgramCacheKey();twin.customProgramCacheKey=()=>key;bindNetwork(twin,gold[e.portal.encounter??e.portal.group]||gold[0]);twins.push(new T.Points(o.geometry,twin));}
   return twins;
  }
+ // 28 Dec: the same colouring for the two lights of Alongside, given before their early preparation, so that preparation is the one the room uses.
+ H.pearlNetworkPatch=(m,portal)=>bindNetwork(m,gold[portal?.encounter??portal?.group]||gold[0]);
  H.compileParticleTwins=async(g,e)=>{
   const list=particleTwins(e);if(!list.length)return;const batch=new T.Group(),renderer=g.renderer,old=renderer.getRenderTarget();batch.traverse=visit=>list.forEach(visit);
   let task;try{renderer.setRenderTarget(g.cinema?.bloom?.scene||old);task=renderer.compileAsync(batch,g.camera,g.scene);}finally{renderer.setRenderTarget(old);}await task;
@@ -24616,7 +24669,8 @@ float stemNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mi
 // there; moss stays, so the mushrooms still sit in the ground, and the mushrooms themselves are untouched. ?mushclear=0 = as before
 (()=>{
  let q=location.search;try{q+='&'+parent.location.search;}catch{}if(/[?&]mushclear=0\b/.test(q))return;
- // 28 Dec (phones closed the page while flying): 'seen' was a Map and kept every garden section passed, with all its geometry; a WeakMap lets a removed section go. ?mushseen=map = as before
+  // 28 Dec (phones could run out of memory while flying): 'seen' was a Map and kept every garden section passed, with all its geometry; a WeakMap lets
+ // a removed section go. ?mushseen=map = as before
  const T=THREE,R=H.mushroomClearing={removed:0,passes:0},seen=/[?&]mushseen=map\b/.test(q)?new Map():new WeakMap(),M=new T.Matrix4(),P=new T.Vector3(),V=new T.Vector3();
  const PLANT=/fern|woodland stems|woodland leaves|Røsslyng|nettle|fir_sapling|Living branch voices|seedhead|grass|sedge|reed/i,KEEP=/moss|aerial forest|stone|rock/i;
  function footprints(g,chunk){const out=[];
@@ -24624,10 +24678,14 @@ float stemNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mi
   for(const f of chunk.figures||[]){f.body.getWorldPosition(V);out.push([V.x,V.z,1.35*(f.base||1)]);}
   if(chunk.index===0){const b=g.scene.getObjectByName('Blue mushroom over the way down');if(b){b.getWorldPosition(V);out.push([V.x,V.z,1.45]);}}
   return out;}
- function plants(chunk){const list=[];chunk.root.traverse(o=>{if(o.isInstancedMesh&&o.count&&!KEEP.test(o.name)&&PLANT.test(o.name))list.push(o);});return list;}
- function clear(g,chunk,list){const fp=footprints(g,chunk);if(!fp.length)return;chunk.root.updateMatrixWorld(true);
+ // 28 Dec: plants and moss whose foot is in a pond's water are taken away too; stones stay
+ // and the bank keeps its moss. ?pondplants=1 = as before
+ const POND_CLEAR=!/[?&]pondplants=1\b/.test(q),MOSS=/moss/i;
+ function plants(chunk){const list=[];chunk.root.traverse(o=>{if(o.isInstancedMesh&&o.count&&(!KEEP.test(o.name)&&PLANT.test(o.name)||POND_CLEAR&&MOSS.test(o.name)&&!/stone|rock/i.test(o.name)))list.push(o);});return list;}
+ function waters(chunk){if(!POND_CLEAR)return [];const out=[];for(const p of chunk.pools||[]){V.set(p.x,p.y,p.z);chunk.root.localToWorld(V);out.push([V.x,V.z]);}return out;}
+ function clear(g,chunk,list){const fp=footprints(g,chunk),wp=waters(chunk);if(!fp.length&&!wp.length)return;chunk.root.updateMatrixWorld(true);
   for(const o of list){const a=o.instanceMatrix.array,b=o.userData.hagenBase;let hit=false;
-   for(let i=0;i<o.count;i++){if(a[i*16+15]===0)continue;M.fromArray(a,i*16);P.setFromMatrixPosition(M).applyMatrix4(o.matrixWorld);if(!fp.some(([x,z,r])=>Math.hypot(P.x-x,P.z-z)<r))continue;
+   for(let i=0;i<o.count;i++){if(a[i*16+15]===0)continue;M.fromArray(a,i*16);P.setFromMatrixPosition(M).applyMatrix4(o.matrixWorld);const moss=MOSS.test(o.name);if(!(!moss&&fp.some(([x,z,r])=>Math.hypot(P.x-x,P.z-z)<r))&&!wp.some(([x,z])=>Math.hypot((P.x-x)/3.3,(P.z-z)/2.2)<.95))continue;
     for(let k=0;k<16;k++){a[i*16+k]=0;if(b)b[i*16+k]=0;}hit=true;R.removed++;}
    if(hit)o.instanceMatrix.needsUpdate=true;}
   R.passes++;}
@@ -24872,6 +24930,7 @@ float d=fbm(q*2.3+vec2(time*.065+vSeed,vSeed*.71-time*.03));float a=w*smoothstep
  const geometry=new T.PlaneGeometry(1,1),pose=new T.Object3D(),mine=new Map();
  const releaseGeometry=geometry.dispose.bind(geometry),releaseMaterial=material.dispose.bind(material);geometry.dispose=()=>{};material.dispose=()=>{};
  const PER_BANK=14;
+ const POND_FOG=!/[?&]pondfog=0\b/.test((()=>{try{return location.search+'&'+parent.location.search;}catch{return location.search;}})());
  function build(c,banks){
   let seed=(4242+c.index*6151)>>>0;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
   const gauss=()=>{let u=0;for(let i=0;i<3;i++)u+=rand();return (u-1.5)/.5;};
@@ -24882,6 +24941,9 @@ float d=fbm(q*2.3+vec2(time*.065+vSeed,vSeed*.71-time*.03));float a=w*smoothstep
    const x=b.x+gauss()*4.2,z=b.z+gauss()*3.2,lift=Math.abs(gauss())*.42+.1,size=3.1+rand()*2.6;
    pose.position.set(x,gardenWorldHeight(x,z+c.offset)+lift,z);pose.scale.set(size*1.7,size*.8,1);pose.updateMatrix();mesh.setMatrixAt(i,pose.matrix);
    attr[i*2]=rand()*62.83;attr[i*2+1]=T.MathUtils.clamp(1.15-lift*.7,.45,1);
+   // 29 Dec: a puff lying over a pond turned the water into a pale grey sheet (the hollow is lower than the ground the puff is placed on, so
+   // nothing hides its lower half). Over the water only a thin breath of mist is left, full fog again from about 2 m past the shore. ?pondfog=0 = as before
+   if(POND_FOG)for(const q of c.pools||[]){const e=Math.hypot((x-q.x)/3.3,(z-q.z)/2.2);attr[i*2+1]*=.15+.85*T.MathUtils.smoothstep(e,1,2.3);}
   }
   const own=geometry.clone();own.setAttribute('puff',new T.InstancedBufferAttribute(attr,2));mesh.geometry=own;
   c.root.add(mesh);mine.set(c,mesh);
@@ -25559,6 +25621,207 @@ vec3 col=mix(vec3(.9,.93,.98),vec3(.97,.88,.7),vWarm*.65);col=mix(col,vec3(.78,.
    const iceAmount=H.rootParticles?.uniforms?.frost?.value||0;for(const m of H.v33IceThreads||[]){m.color.copy(m.userData.v33Base).lerp(ICE,iceAmount*.7);}
    const fr=H.rootParticles?.uniforms?.frost;if(fr)fr.value+=(((S.temp??5)<=0||force||S.falling>.1?1:0)-fr.value)*(1-Math.exp(-step*.3));
   }catch(e){if(!S.error){S.error=String(e);console.warn('HAGEN V33 snow',e);}}
+ };
+})();
+
+// 29 Dec:
+// an ekorn (red squirrel, Sciurus vulgaris), drawn like the night birds, faint threads and a dust of pearl points, with its plume of a tail. Now and
+// then, minutes apart and never on a schedule, one comes: it bounds over the ground to a tree, spirals up the trunk, leaps across to a trunk close by and
+// clings there; or it comes down from high on a trunk, runs off over the ground and is gone. Red squirrels are mostly out at dawn and dusk, so in this
+// night garden it is a rare guest; it stays away in heavy rain. Only above ground, never in Algorithm, the threshold or under the title, and not
+// with reduced motion. ?squirrel=0 = never, ?squirrel=1 = often (to look at it). State: HAGEN.squirrel.
+(()=>{
+ let q=location.search;try{q+='&'+parent.location.search;}catch{}if(/[?&]squirrel=0\b/.test(q))return;const OFTEN=/[?&]squirrel=1\b/.test(q);
+ const T=THREE,S=H.squirrel={seen:0,mode:'waiting',next:0,pos:null,error:null},SIZE=1.6,PAW=.058*SIZE;
+ const ground=(x,z)=>{try{return gardenWorldHeight(x,z);}catch{return 0;}};
+ // ---- Form. Squirrel space: x right, y up, z forward (nose at +z), in metres before SIZE. part: 0 body, 1 front legs, 2 hind legs, 3 tail, 4 head.
+ function form(){
+  const ribs=[],rp=[],rv=[],rs=[],dust=[],dp=[],dv=[],ds=[],O=[0,0,0];
+  const rib=(a,b,part,s,pv=O)=>{ribs.push(...a,...b);rp.push(part,part);rv.push(...pv,...pv);rs.push(s,s);};
+  const mote=(a,part,s,pv=O)=>{dust.push(...a);dp.push(part);dv.push(...pv);ds.push(s);};
+  const h=i=>earthlineHash(i*7.31+3.7);
+  // body: a spindle seen from above and from the side, three rings round it
+  const B0=.1,B1=-.11,R=.042,wAt=t=>Math.sin(Math.PI*Math.min(1,t*1.1+.05))*R;
+  for(let i=0;i<10;i++){const t0=i/10,t1=(i+1)/10,z0=B0+(B1-B0)*t0,z1=B0+(B1-B0)*t1,w0=wAt(t0),w1=wAt(t1);
+   for(const s of [-1,1]){rib([w0*s,0,z0],[w1*s,0,z1],0,.8);rib([0,w0*s*.85+.01,z0],[0,w1*s*.85+.01,z1],0,.7);}}
+  for(const zc of [.06,0,-.06]){const w=wAt((zc-B0)/(B1-B0));for(let i=0;i<12;i++){const a0=i/12*6.283,a1=(i+1)/12*6.283;rib([Math.cos(a0)*w,Math.sin(a0)*w*.85+.01,zc],[Math.cos(a1)*w,Math.sin(a1)*w*.85+.01,zc],0,.35);}}
+  for(let i=0;i<60;i++){const t=h(i),a=h(i+99)*6.283,w=wAt(t)*.9;mote([Math.cos(a)*w,Math.sin(a)*w*.85+.01,B0+(B1-B0)*t],0,.7);}
+  // head with its ears and their tufts; the eyes brighter points
+  const hz=.135,hr=.032;
+  for(let i=0;i<14;i++){const a0=i/14*6.283,a1=(i+1)/14*6.283;
+   rib([Math.cos(a0)*hr,.02+Math.sin(a0)*hr*.9,hz],[Math.cos(a1)*hr,.02+Math.sin(a1)*hr*.9,hz],4,.9);
+   rib([0,.02+Math.cos(a0)*hr*.9,hz+Math.sin(a0)*hr*1.2],[0,.02+Math.cos(a1)*hr*.9,hz+Math.sin(a1)*hr*1.2],4,.8);}
+  for(const s of [-1,1]){rib([.016*s,.045,hz-.005],[.02*s,.078,hz-.012],4,1);rib([.02*s,.078,hz-.012],[.026*s,.045,hz-.016],4,.8);rib([.02*s,.078,hz-.012],[.022*s,.094,hz-.016],4,.6);mote([.017*s,.03,hz+.02],4,1.6);}
+  mote([0,.012,hz+.038],4,1.1);
+  // legs: the front ones from the shoulder, the hind ones with their long feet; each swings about its own joint
+  for(const s of [-1,1]){
+   const sh=[.026*s,-.005,.065];rib(sh,[.03*s,-.04,.075],1,.9,sh);rib([.03*s,-.04,.075],[.03*s,-.058,.085],1,.9,sh);
+   const hip=[.032*s,0,-.07];rib(hip,[.04*s,-.03,-.04],2,.9,hip);rib([.04*s,-.03,-.04],[.036*s,-.05,-.075],2,.9,hip);rib([.036*s,-.05,-.075],[.036*s,-.058,-.03],2,.9,hip);}
+  // the tail: a big plume curving up over the back with its tip turned forward; threads along it and a cloud of dust
+  const tail=new T.CatmullRomCurve3([[0,.015,-.105],[0,.05,-.19],[0,.13,-.24],[0,.22,-.215],[0,.27,-.14],[0,.255,-.085]].map(v=>new T.Vector3(...v))),piv=[0,.015,-.105],pts=tail.getPoints(30);
+  // round in section: threads run round the plume's middle line, the dust fills it
+  const width=t=>.014+.056*Math.sin(Math.PI*Math.min(1,t*1.05)),around=(t,a,w)=>{const c=tail.getPoint(t),d=tail.getTangent(t);return [Math.cos(a)*w,c.y-d.z*Math.sin(a)*w,c.z+d.y*Math.sin(a)*w];};
+  for(let k=0;k<8;k++){const a=k/8*6.283+.2;for(let i=0;i<30;i++){const t0=i/30,t1=(i+1)/30;rib(around(t0,a+t0*1.2,width(t0)*.9),around(t1,a+t1*1.2,width(t1)*.9),3,k%2?.22:.38,piv);}}
+  for(let i=0;i<30;i++)rib(around(i/30,0,0),around((i+1)/30,0,0),3,.55,piv);
+  for(let i=0;i<520;i++){const t=h(i+500),a=h(i+1300)*6.283,w=width(t)*Math.sqrt(h(i+900));mote(around(t,a,w),3,.35+.55*h(i+1700),piv);}
+  return {ribs,rp,rv,rs,dust,dp,dv,ds};
+ }
+ const VERTEX=`attribute float part,shade;attribute vec3 pivot;uniform float phase,gallop,climb,time,sit,size;varying float vA;
+ vec3 pose(){vec3 p=position;
+  if(part>.5&&part<2.5){float a=(part<1.5?1.:-1.)*sin(phase)*.8*gallop+(part<1.5?-.5:.2)*sit;vec3 q=p-pivot;float c=cos(a),s=sin(a);p=pivot+vec3(q.x,q.y*c-q.z*s,q.y*s+q.z*c);}
+  if(part>2.5&&part<3.5){float a=sin(phase+1.2)*.22*gallop+.06*sin(time*1.4)+.25*climb-.15*sit;vec3 q=p-pivot;float c=cos(a),s=sin(a);p=pivot+vec3(q.x,q.y*c-q.z*s,q.y*s+q.z*c);}
+  if(part<.5||part>3.5)p.y+=.014*gallop*sin(phase)*cos(p.z*11.);
+  if(part>3.5)p.y+=.02*sit;
+  return p*size;}`;
+ const U={phase:{value:0},gallop:{value:0},climb:{value:0},time:{value:0},sit:{value:0},size:{value:SIZE},alpha:{value:0},color:{value:new T.Color('#dcae84')},pxScale:{value:540}};
+ let group=null,body=null,installed=null,clock=0,route=null;
+ function install(g){
+  const F=form(),make=(pos,part,pv,shade)=>{const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('part',new T.Float32BufferAttribute(part,1));geo.setAttribute('pivot',new T.Float32BufferAttribute(pv,3));geo.setAttribute('shade',new T.Float32BufferAttribute(shade,1));return geo;};
+  const ribMat=new T.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+   vertexShader:'uniform float alpha;'+VERTEX+`void main(){vec4 mv=modelViewMatrix*vec4(pose(),1.);vA=alpha*shade*exp(-max(0.,-mv.z)*.03)*smoothstep(.3,1.2,-mv.z);gl_Position=projectionMatrix*mv;}`,
+   fragmentShader:`uniform vec3 color;varying float vA;void main(){gl_FragColor=vec4(color,vA*.62);}`});
+  const dustMat=new T.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+   vertexShader:'uniform float alpha,pxScale;'+VERTEX+`void main(){vec4 mv=modelViewMatrix*vec4(pose(),1.);vA=alpha*shade*exp(-max(0.,-mv.z)*.03)*smoothstep(.3,1.2,-mv.z)*.85;gl_PointSize=clamp(.02*pxScale/max(.3,-mv.z),1.4,pxScale*.02);gl_Position=projectionMatrix*mv;}`,
+   fragmentShader:`uniform vec3 color;varying float vA;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(color,vA*smoothstep(.5,.05,d));}`});
+  ribMat.name='Hagen squirrel threads';dustMat.name='Hagen squirrel dust';
+  group=new T.Group();group.name='Hagen squirrel';body=new T.Group();body.name='Squirrel body';
+  const lines=new T.LineSegments(make(F.ribs,F.rp,F.rv,F.rs),ribMat),dots=new T.Points(make(F.dust,F.dp,F.dv,F.ds),dustMat);lines.frustumCulled=dots.frustumCulled=false;
+  body.add(lines,dots);group.add(body);g.scene.add(group);installed=g.scene;
+  // prepared in the background with the rounding the garden gives every particle, so its first appearance does not stop the garden
+  try{H.guardPoints?.(dots);const R=g.renderer,old=R.getRenderTarget();R.setRenderTarget(g.cinema?.bloom?.scene||old);R.compileAsync(group,g.camera,g.scene).catch(()=>{});R.setRenderTarget(old);}catch{}
+  group.visible=false;S.next=clock+(OFTEN?4:90+Math.random()*210);
+ }
+ // ---- A route: places with the way 'up' there and what the squirrel does (ground, trunk, branch, leap, sit). World coordinates. ----
+ function plan(g){
+  const p=g.player,fx=-Math.sin(p.yaw),fz=-Math.cos(p.yaw),all=[];
+  for(const ch of g.chunks.values())for(const t of ch.trees||[])if(t.r>.3)all.push({x:t.x,z:t.z+(ch.offset||0),r:t.r});
+  const pick=l=>l.length?l[Math.floor(Math.random()*l.length)]:null,dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+  const seen=(t,lo,hi,front)=>{const dx=t.x-p.x,dz=t.z-p.z,d=Math.hypot(dx,dz);return d>lo&&d<hi&&(dx*fx+dz*fz)/d>front;};
+  const A=pick(all.filter(t=>seen(t,8,24,.35)))||pick(all.filter(t=>seen(t,6,30,0)));if(!A)return null;
+  const B=pick(all.filter(t=>t!==A&&dist(t,A)-t.r-A.r>1.2&&dist(t,A)-t.r-A.r<4.2))||A;
+  const pts=[],up=new T.Vector3(0,1,0),top=5+Math.random()*2.5;
+  const at=(x,y,z,u,kind,wait=0)=>pts.push({p:new T.Vector3(x,y,z),up:u.clone(),kind,wait});
+  const onGround=(x,z,kind='ground',wait=0)=>at(x,ground(x,z)+PAW,z,up,kind,wait);
+  const toB=Math.atan2(B.z-A.z,B.x-A.x);
+  const trunk=(t,a0,turns,y0,y1,n)=>{for(let i=0;i<=n;i++){const u=i/n,a=a0+turns*6.283*u,c=Math.cos(a),s=Math.sin(a),r=t.r+.02+PAW;at(t.x+c*r,y0+(y1-y0)*u,t.z+s*r,new T.Vector3(c,0,s),'trunk');}};
+  const gA=ground(A.x,A.z);
+  if(Math.random()<.55){
+   // up: bounding over the ground to the tree, round and round up the trunk, out along a branch, a leap to the next crown, a rest there
+   const away=Math.atan2(p.z-A.z,p.x-A.x)+(Math.random()-.5)*2.4,far=3.5+Math.random()*2.5,a0=away+Math.PI*.15;
+   for(let i=0;i<=10;i++){const u=i/10,r=far+(A.r+.1-far)*u,a=away+(a0-away)*u;onGround(A.x+Math.cos(a)*r,A.z+Math.sin(a)*r);}
+   const turns=1.1+Math.random()*.6,aTop=a0+turns*6.283;trunk(A,a0,turns,gA+.1,gA+top,60);
+   if(B!==A){
+    // round to the side that faces the next trunk, a leap across, and it clings to the other trunk, a little higher up
+    const out=toB-aTop,spin=Math.atan2(Math.sin(out),Math.cos(out));trunk(A,aTop,spin/6.283,gA+top,gA+top+.3,8);
+    const s=pts[pts.length-1].p.clone(),back=toB+Math.PI,c=Math.cos(back),sn=Math.sin(back),land=new T.Vector3(B.x+c*(B.r+.02+PAW),gA+top+.2,B.z+sn*(B.r+.02+PAW)),span=s.distanceTo(land);
+    for(let i=1;i<=12;i++){const u=i/12,v=s.clone().lerp(land,u);v.y+=Math.sin(Math.PI*u)*Math.min(.9,.3*span);at(v.x,v.y,v.z,u<.85?up:new T.Vector3(c,0,sn),'leap');}
+    trunk(B,back,.15,gA+top+.2,gA+top+1.1,8);
+   }else trunk(A,aTop,.3,gA+top,gA+top+1,10);
+   pts[pts.length-1].kind='sit';pts[pts.length-1].wait=2+Math.random()*2;
+  }else{
+   // down: it sits in a crown, runs in, round and round down the trunk, and bounds off over the ground
+   const a=Math.atan2(p.z-A.z,p.x-A.x)+(Math.random()-.5)*1.6;
+   // it clings head down high on the trunk for a moment, then runs down round the trunk
+   const turns=1+Math.random()*.6;trunk(A,a,-turns,gA+top,gA+.08,55);pts[0].kind='sit';pts[0].wait=1.5+Math.random()*1.5;
+   const a1=a-turns*6.283,dir=a1+(Math.random()<.5?.9:-.9),far=4+Math.random()*3;
+   for(let i=1;i<=12;i++){const u=i/12,r=A.r+.1+far*u,w=dir+.35*Math.sin(u*3);onGround(A.x+Math.cos(w)*r,A.z+Math.sin(w)*r);}
+   pts[pts.length-1].kind='sit';pts[pts.length-1].wait=1+Math.random()*1.5;
+  }
+  return {pts,i:0,f:0,wait:pts[0].wait,age:0,end:-1,phase:0,q:null,chunks:new Set([A,B].map(t=>Math.floor((4-t.z)/80)))};
+ }
+ const SPEED={ground:2.3,trunk:1.4,branch:1.5,leap:4.2,sit:1.2};
+ const f=new T.Vector3(),r=new T.Vector3(),u=new T.Vector3(),m=new T.Matrix4(),qt=new T.Quaternion();
+ function step(g,dt){
+  const R=route;R.age+=dt;
+  if(R.wait>0)R.wait-=dt;
+  else{let go=dt*SPEED[R.pts[Math.min(R.pts.length-1,R.i+1)]?.kind||'ground'];
+   while(go>0&&R.i<R.pts.length-1){const a=R.pts[R.i].p,b=R.pts[R.i+1].p,len=Math.max(1e-4,a.distanceTo(b)),left=(1-R.f)*len;
+    if(go<left){R.f+=go/len;go=0;}else{go-=left;R.i++;R.f=0;if(R.pts[R.i].wait){R.wait=R.pts[R.i].wait;break;}}}}
+  const last=R.i>=R.pts.length-1&&R.wait<=0;if(last&&R.end<0)R.end=R.age;
+  const a=R.pts[R.i],b=R.pts[Math.min(R.pts.length-1,R.i+1)],kind=b.kind,moving=R.wait<=0&&!last;
+  const pos=a.p.clone().lerp(b.p,R.f);u.copy(a.up).lerp(b.up,R.f).normalize();
+  if(a.p.distanceToSquared(b.p)>1e-8)f.copy(b.p).sub(a.p).normalize();else if(R.i>0)f.copy(a.p).sub(R.pts[R.i-1].p).normalize();
+  r.crossVectors(u,f);if(r.lengthSq()<1e-6)r.set(1,0,0);r.normalize();u.crossVectors(f,r).normalize();
+  m.makeBasis(r,u,f);qt.setFromRotationMatrix(m);if(!R.q)R.q=qt.clone();else R.q.slerp(qt,1-Math.exp(-dt*12));
+  const run=moving&&kind!=='leap'&&kind!=='sit';R.phase+=dt*(run?SPEED[kind]*10:0);
+  const lift=run?(kind==='trunk'?.012:.035)*SIZE*Math.max(0,Math.sin(R.phase)):0;
+  body.position.copy(pos).addScaledVector(u,lift);body.quaternion.copy(R.q);
+  U.phase.value=R.phase;U.gallop.value+=((run?1:0)-U.gallop.value)*(1-Math.exp(-dt*10));U.climb.value+=((kind==='trunk'&&moving?1:0)-U.climb.value)*(1-Math.exp(-dt*6));
+  U.sit.value+=((R.wait>0||last?1:0)-U.sit.value)*(1-Math.exp(-dt*5));
+  U.alpha.value=Math.min(1,R.age/.7)*(R.end<0?1:Math.max(0,1-(R.age-R.end)/1.4));
+  S.pos={x:pos.x,y:pos.y,z:pos.z,kind,origin:g.origin};
+  return R.end>=0&&R.age-R.end>1.5;
+ }
+ const natural=H.updateNaturalRealm;
+ H.updateNaturalRealm=(g,a,dt)=>{
+  natural?.(g,a,dt);
+  try{
+   if(!g?.scene||!g.player)return;if(installed!==g.scene)install(g);
+   const t=Math.min(.1,Math.max(0,dt||.016));clock+=t;U.time.value=clock;U.pxScale.value=(g.renderer?.getPixelRatio?.()||1)*innerHeight*.5;
+   const j=H.journey,blocked=j?.phase!=='surface'||!!j?.transit||!!H.threshold?.running||g.archive?.realms?.phase==='active'||!!H.entryCovered||!!H.frontYear?.active||!!H.session?.reduced;
+   if(route&&(blocked||[...route.chunks].some(k=>!g.chunks.has(k)))){route=null;group.visible=false;S.mode='waiting';S.next=clock+60+Math.random()*120;}
+   if(!route){
+    if(blocked||clock<S.next)return;
+    if((H.weather?.rain||0)>.6){S.next=clock+60+Math.random()*120;return;}
+    route=plan(g);if(!route){S.next=clock+20;return;}
+    S.mode='out';S.seen++;U.gallop.value=0;U.sit.value=1;group.visible=true;
+   }
+   group.position.set(0,0,-g.origin);
+   if(step(g,t)){route=null;group.visible=false;S.mode='waiting';S.pos=null;S.next=clock+(OFTEN?8:150+Math.random()*420);}
+  }catch(e){if(!S.error){S.error=String(e);console.warn('Hagen squirrel',e);}route=null;if(group)group.visible=false;}
+ };
+})();
+// 28 Dec: hail. Neither weather service names hail directly, so the garden shows it when
+// Open-Meteo reports thunder with hail (96, 99) or snow grains (77), or when a shower (Open-Meteo 80-86 or MET '...showers') falls at 6 °C or colder,
+// which in Bergen's winter is usually hail or graupel. Small white ice pellets fall fast and straight, bounce once or twice on the ground and are gone;
+// they come in bursts, as showers do. They join the rain, they do not replace it. ?hail=1 = always (to look at it), ?hail=0 = never.
+(()=>{
+ let q=location.search;try{q+='&'+parent.location.search;}catch{}if(/[?&]hail=0\b/.test(q))return;const FORCE=/[?&]hail=1\b/.test(q);
+ const T=THREE,R=H.hail={on:0,reason:'',strength:0};
+ const N=900,inst=new Float32Array(N*4);for(let i=0;i<N;i++){inst[i*4]=earthlineHash(i*5+1);inst[i*4+1]=earthlineHash(i*9+4);inst[i*4+2]=earthlineHash(i*15+6);inst[i*4+3]=earthlineHash(i*19+8);}
+ const quad=new T.PlaneGeometry(1,1),geo=new T.InstancedBufferGeometry();geo.index=quad.index;geo.setAttribute('position',quad.getAttribute('position'));geo.setAttribute('uv',quad.getAttribute('uv'));
+ geo.setAttribute('pellet',new T.InstancedBufferAttribute(inst,4));geo.instanceCount=N;
+ const uni={time:{value:0},eye:{value:new T.Vector3()},ground:{value:0},wind:{value:new T.Vector2()},amount:{value:0}};
+ const mat=new T.ShaderMaterial({uniforms:uni,transparent:true,depthWrite:false,side:T.DoubleSide,
+  vertexShader:`attribute vec4 pellet;uniform float time,amount,ground;uniform vec3 eye;uniform vec2 wind;varying vec2 vUv;varying float vA;
+void main(){vUv=uv;float seed=pellet.w;if(seed>amount){gl_Position=vec4(2.,2.,2.,1.);return;}
+float top=eye.y+5.,speed=6.5+seed*2.5,fallT=(top-ground)/speed,bounceT=.55,L=fallT+bounceT+.4+seed*.6,t=mod(time+pellet.y*L*7.,L);
+vec2 base=mod(pellet.xz*16.-eye.xz+8.,16.)-8.+eye.xz;vec3 p;float stretch=1.,a=1.;
+if(t<fallT){p.y=top-speed*t;p.xz=base+wind*(fallT-t)*.12;stretch=3.2;}
+else if(t<fallT+bounceT){float b=t-fallT;p.xz=base+vec2(sin(seed*40.),cos(seed*40.))*b*.18;p.y=ground+.015+(.10+seed*.08)*exp(-b*6.)*abs(sin(b*11.+.3));a=1.-smoothstep(.3,bounceT,b);}
+else{gl_Position=vec4(2.,2.,2.,1.);return;}
+vec3 view=normalize(p-cameraPosition);vec3 dir=normalize(vec3(wind.x*.03,-1.,wind.y*.03));vec3 side=normalize(cross(dir,view));float d=length(p-cameraPosition);
+float size=.0045+seed*.0035;vec3 v=p+side*position.x*size*2.-dir*position.y*size*2.*stretch;
+vA=a*smoothstep(.7,1.5,d)*(1.-smoothstep(7.,8.,d));gl_Position=projectionMatrix*viewMatrix*vec4(v,1.);}`,
+  fragmentShader:`varying vec2 vUv;varying float vA;
+void main(){vec2 c=vUv-.5;float r=length(c)*2.;float a=smoothstep(1.,.55,r)*vA*.85;if(a<.01)discard;vec3 col=mix(vec3(.80,.86,.92),vec3(.97,.99,1.),smoothstep(.8,.1,r));gl_FragColor=vec4(col,a);}`});
+ mat.name='Hagen hail';const pellets=new T.Mesh(geo,mat);pellets.name='Hail around the visitor';pellets.frustumCulled=false;pellets.renderOrder=4;pellets.visible=false;
+ let installed=null,clock=0,burst=0,burstT=0;const eye=new T.Vector3();
+ function likely(){
+  if(FORCE)return [1,'test (?hail=1)'];const r=H.weather?.raw||{},code=r.code,sym=r.metSymbol||'',t=Number.isFinite(H.v33Snow?.temp)?H.v33Snow.temp:r.temperature;
+  const falling=(r.rainRate||0)>.05||(r.metHourMm||0)>0;
+  if(code===96||code===99)return [1,'thunder with hail (Open-Meteo '+code+')'];
+  if(code===77)return [.45,'snow grains (Open-Meteo 77)'];
+  const shower=(code>=80&&code<=86)||/showers/.test(sym);
+  if(shower&&falling&&Number.isFinite(t)&&t<=6)return [Math.min(1,.45+.1*(6-t)),'shower at '+t+' °C'+(/showers/.test(sym)?' (MET '+sym+')':' (Open-Meteo '+code+')')];
+  return [0,''];
+ }
+ const natural=H.updateNaturalRealm;
+ H.updateNaturalRealm=(g,a,dt)=>{
+  natural?.(g,a,dt);
+  try{
+   // prepared in the background when the garden opens, so the first hail does not stop the garden while its shader is made
+   if(installed!==g.scene){installed=g.scene;g.scene.add(pellets);{const r=g.renderer,old=r.getRenderTarget();pellets.visible=true;try{r.setRenderTarget(g.cinema?.bloom?.scene||old);r.compileAsync(pellets,g.camera,g.scene).catch(()=>{});}catch{}finally{r.setRenderTarget(old);pellets.visible=false;}}}
+   const step=Math.max(0,Math.min(dt||.016,.1));clock-=step;if(clock<=0){clock=2;const [k,why]=likely();R.strength=k;R.reason=why;}
+   // showers come in bursts: about a minute of hail, then a lull, with the strength the weather gives
+   burstT-=step;if(burstT<=0){burst=FORCE?1:(Math.random()<.65?.6+Math.random()*.4:.08);burstT=FORCE?1e9:25+Math.random()*50;}
+   const j=H.journey,phase=j?.phase,surface=phase==='surface'?1:phase==='descending'||phase==='ascending'?1-T.MathUtils.smoothstep(j.depth||0,.03,.3):0;
+   R.on+=((R.strength*burst*surface)-R.on)*(1-Math.exp(-step*.4));
+   pellets.visible=R.on>.01;if(!pellets.visible)return;
+   uni.amount.value=Math.min(1,R.on);uni.time.value+=step;g.camera.getWorldPosition(eye);uni.eye.value.copy(eye);
+   uni.ground.value=gardenWorldHeight(eye.x,eye.z-(g.origin||0));
+   uni.wind.value.copy(g.weatherFX?.uniforms?.wind?.value||uni.wind.value);
+  }catch(e){if(!R.error){R.error=String(e);console.warn('Hagen hail',e);}}
  };
 })();
 
@@ -30645,6 +30908,14 @@ totalEmissiveRadiance=v47c*v47e+vec3(1.,.54,.17)*v47b*.5;}
  const save=list=>{try{localStorage.setItem(KEY,JSON.stringify(list.slice(-MAX)));}catch{}};
  const P=H.plantsV46={list:load(),meshes:new Map(),planted:0,error:null};
  const hash=n=>{const s=Math.sin(n*127.1+311.7)*43758.5453;return s-Math.floor(s);};
+ // 28 Dec: the planter's mark. A random number made once and kept only in this browser: no address and nothing about the person, so it never
+ // leaves the device. Every flower planted here carries it, so one person's flowers are kin to each other and unlike anyone else's. ?flowerkind=0 = before.
+ const KINDS=!/[?&]flowerkind=0\b/.test(location.search+'&'+(()=>{try{return parent.location.search;}catch{return '';}})());
+ // 28 Dec: one flower per browser. Planting again only tells where it
+ // grows, "grow" feeds that one flower. Earlier flowers in the same browser are kept in its storage but not shown; the newest is the visitor's flower.
+ // ?flowerone=0 = as before (up to 400).
+ const ONE=!/[?&]flowerone=0\b/.test(location.search+'&'+(()=>{try{return parent.location.search;}catch{return '';}})()),shown=()=>ONE?P.list.slice(-1):P.list;
+ const mark=()=>{try{let m=+localStorage.getItem(KEY+'-mark');if(!Number.isFinite(m)||m<=0){m=1+Math.floor(Math.random()*999999);localStorage.setItem(KEY+'-mark',String(m));}return m;}catch{return 1+Math.floor(Math.random()*999999);}};
  const pearlTexture=rootGlowTexture();
  const lineMaterial=new T.LineBasicMaterial({vertexColors:true,transparent:true,opacity:.76,blending:T.AdditiveBlending,depthWrite:false});
  const pearlMaterial=new T.PointsMaterial({map:pearlTexture,color:'#e4dcb9',size:.048,transparent:true,opacity:.85,blending:T.AdditiveBlending,depthWrite:false});
@@ -30704,8 +30975,17 @@ totalEmissiveRadiance=v47c*v47e+vec3(1.,.54,.17)*v47b*.5;}
  function build(p){
   const seed=Number.isFinite(p.seed)?p.seed:Math.round(p.x*193+p.z*37);
   const height=.55+hash(seed+1)*.35,turn=hash(seed+3)*Math.PI*2;
-  const petals=5+Math.min(7,Math.floor(Math.abs(p.lat??60.4)/12));
-  const tint=new T.Color('#d7bf9a').lerp(new T.Color().setHSL(((p.lon??5.3)+180)/360,.34,.66),.32);
+  // 28 Dec: a flower planted from now on carries its planter's mark (see mark()),
+  // which gives a family of petal shape, leaves and colour, and its own seed varies it within that family. A flower without a mark keeps its form exactly.
+  const K=KINDS&&Number.isFinite(p.kind)?p.kind:null,fam=i=>hash(K*.731+i*17.3),own=i=>hash(seed*.917+i*29.1),mix=i=>.68*fam(i)+.32*own(i),f=(i,lo,hi)=>K==null?1:lo+(hi-lo)*mix(i);
+  // 29 Dec: five forms (star, cup, nodding bell, many-petalled daisy, lily) and a moonlit palette chosen by the mark;
+  // the flower's own seed varies each within about 15 %. Colours are kept a little below full so the glow does not wash them white.
+  const FORMS=[[1,1,.4,.2,1,1,0],[.82,.8,.9,3.6,1.6,.75,-1],[1.15,1.1,-.9,-1.6,.8,1.3,0],[1.35,.55,.6,.6,1.9,1.1,3],[1.5,1.8,1.8,1.4,.5,.8,-2]],form=K==null?null:FORMS[CHOOSE&&Number.isFinite(p.form)?Math.max(0,Math.min(4,p.form|0)):Math.floor(fam(0)*5)%5];
+  const v=(k,i,lo=.85,hi=1.15)=>form?form[k]*(lo+(hi-lo)*own(i)):1;
+  const petalLen=v(0,1),petalWide=v(1,2),petalCurl=v(2,3),petalRise=v(3,11),tip=v(4,4,.9,1.1),ringLen=v(5,5),leaves=K==null?2:1+Math.min(3,Math.floor(mix(6)*4));
+  const petals=Math.max(4,Math.min(13,5+Math.min(7,Math.floor(Math.abs(p.lat??60.4)/12))+(form?form[6]+Math.floor(own(7)*3)-1:0)));
+  const MOON=['#e8c9a0','#e3a9b8','#b9a8e6','#9fd3c4','#a9c4ec','#f0d97a'],moon=i=>new T.Color(MOON[Math.floor(fam(i)*6)%6]).offsetHSL((own(i)-.5)*.04,0,0);
+  const tint=K==null?new T.Color('#d7bf9a').lerp(new T.Color().setHSL(((p.lon??5.3)+180)/360,.34,.66),.32):moon(8).lerp(new T.Color('#d7bf9a'),.12).multiplyScalar(.86),ringTint=K==null?null:moon(12).lerp(sage,.25).multiplyScalar(.7);
   const positions=[],colours=[],pearls=[];
   function strand(sample,steps,color,beaded){
    let last=sample(0);
@@ -30720,15 +31000,17 @@ totalEmissiveRadiance=v47c*v47e+vec3(1.,.54,.17)*v47b*.5;}
   strand(stem,12,bark,true);
   if(living)for(let j=0;j<6;j++)strand(t=>{const q=stem(t),a=j*1.0472+t*8.5,w=.007+.03*Math.pow(1-t,3)+.006*Math.sin(t*9+j);return [q[0]+Math.cos(a)*w,q[1],q[2]+Math.sin(a)*w];},40,j%2?bark:sage,false);
   // Each leaf and tepal has a spine and two fine, tapered veins around an open centre.
-  function blade(base,angle,length,rise,width,curl,color){
+  function blade(base,angle,length,rise,width,curl,color,shape=1){
    const dx=Math.cos(angle),dz=Math.sin(angle);
    for(const side of [-1,0,1])strand(t=>{
-    const along=t*length,bend=Math.sin(t*Math.PI)*width*side;
+    const along=t*length,bend=(shape===1?Math.sin(t*Math.PI):Math.pow(Math.sin(t*Math.PI),shape))*width*side;
     return [base[0]+along*dx-bend*dz,base[1]+rise*t+curl*Math.sin(Math.PI*t),base[2]+along*dz+bend*dx];
    },12,color,side===0);
   }
   blade(stem(.28),turn,.19,.13,.034,.034,sage);
-  blade(stem(.51),turn+2.6,.16,.11,.028,.03,sage);
+  if(leaves>1)blade(stem(.51),turn+2.6,.16,.11,.028,.03,sage);
+  if(leaves>2)blade(stem(.17),turn+1.3,.15,.09,.03,.03,sage);
+  if(leaves>3)blade(stem(.66),turn+4.2,.12,.09,.024,.026,sage);
   const g=new T.Group(),plant=new T.Group(),head=new T.Group();g.name='Visitor flower · mycelium';
   function gather(group){
    const geo=geometry(positions);geo.setAttribute('color',new T.Float32BufferAttribute(colours,3));
@@ -30738,24 +31020,24 @@ totalEmissiveRadiance=v47c*v47e+vec3(1.,.54,.17)*v47b*.5;}
   gather(plant);
   for(let i=0;i<petals;i++){
    const angle=turn+i*2*Math.PI/petals,variation=hash(seed+11+i);
-   blade([0,0,0],angle,.12+.085*variation,.023+.022*variation,.027+.011*variation,.056,tint);
+   blade([0,0,0],angle,(.12+.085*variation)*petalLen,(.023+.022*variation)*petalRise,(.027+.011*variation)*petalWide,.056*petalCurl,tint,tip);
    const radius=.036+.018*variation;
    strand(t=>[Math.cos(angle)*radius*t,.07*t,Math.sin(angle)*radius*t],4,tint,true);
   }
   if(living)for(let i=0;i<petals;i++){
    // finer threads between the veins of every petal
-   const angle=turn+i*2*Math.PI/petals,variation=hash(seed+11+i),length=.12+.085*variation,width=.027+.011*variation;
-   for(const side of [-.62,-.3,.3,.62])strand(t=>{const along=t*length*(1.04-.1*Math.abs(side)),bend=Math.sin(t*Math.PI)*width*side+.004*Math.sin(t*14+i);return [along*Math.cos(angle)-bend*Math.sin(angle),(.023+.022*variation)*t+.056*Math.sin(Math.PI*t),along*Math.sin(angle)+bend*Math.cos(angle)];},12,tint.clone().multiplyScalar(.55),false);
+   const angle=turn+i*2*Math.PI/petals,variation=hash(seed+11+i),length=(.12+.085*variation)*petalLen,width=(.027+.011*variation)*petalWide;
+   for(const side of [-.62,-.3,.3,.62])strand(t=>{const along=t*length*(1.04-.1*Math.abs(side)),bend=Math.sin(t*Math.PI)*width*side+.004*Math.sin(t*14+i);return [along*Math.cos(angle)-bend*Math.sin(angle),(.023+.022*variation)*petalRise*t+.056*petalCurl*Math.sin(Math.PI*t),along*Math.sin(angle)+bend*Math.cos(angle)];},12,tint.clone().multiplyScalar(.55),false);
   }
   gather(head);head.position.set(...stem(1));plant.add(head);g.add(plant);
   let life=null;
   if(living){
-   const ring=new T.Group(),soft=tint.clone().lerp(sage,.35).multiplyScalar(.8);
-   for(let i=0;i<petals+2;i++){const angle=turn+.35+i*2*Math.PI/(petals+2),v=hash(seed+31+i);blade([0,-.006,0],angle,.2+.1*v,-.02-.03*v,.03+.012*v,.07,soft);}
+   const ring=new T.Group(),soft=ringTint||tint.clone().lerp(sage,.35).multiplyScalar(.8);
+   for(let i=0;i<petals+2;i++){const angle=turn+.35+i*2*Math.PI/(petals+2),v=hash(seed+31+i);blade([0,-.006,0],angle,(.2+.1*v)*ringLen,-.02-.03*v,(.03+.012*v)*(K==null?1:.6+.4*petalWide),.07,soft,tip);}
    gather(ring);head.add(ring);
    const material=lightMaterial(),few=H.phonePictures?.on?.5:1,up=[],out=[];let k=seed%7919;const rnd=()=>hash(++k*1.91+.3);
    for(let i=0;i<190*few;i++){const s=rnd()*.5,e=Math.min(1,s+.35+rnd()*.4);up.push([stem(s),stem((s+e)/2),stem(e),rnd(),.09+rnd()*.1,rnd()*6.283,.01+.035*rnd()*rnd()]);}
-   for(let i=0;i<230*few;i++){const a=turn+(Math.floor(rnd()*petals)+(rnd()-.5)*.3)*2*Math.PI/petals,l=.15+rnd()*.12,h=.06+rnd()*.06;out.push([[0,.01,0],[Math.cos(a)*l*.6,h*1.5,Math.sin(a)*l*.6],calmLight?[Math.cos(a)*l*.92,h*.3+rnd()*.05,Math.sin(a)*l*.92]:[Math.cos(a)*l*1.35,h*.3+rnd()*.16,Math.sin(a)*l*1.35],rnd(),.05+rnd()*.07,rnd()*6.283,.004+rnd()*.014]);}
+   for(let i=0;i<230*few;i++){const a=turn+(Math.floor(rnd()*petals)+(rnd()-.5)*.3)*2*Math.PI/petals,l=(.15+rnd()*.12)*petalLen,h=.06+rnd()*.06;out.push([[0,.01,0],[Math.cos(a)*l*.6,h*1.5,Math.sin(a)*l*.6],calmLight?[Math.cos(a)*l*.92,h*.3+rnd()*.05,Math.sin(a)*l*.92]:[Math.cos(a)*l*1.35,h*.3+rnd()*.16,Math.sin(a)*l*1.35],rnd(),.05+rnd()*.07,rnd()*6.283,.004+rnd()*.014]);}
    plant.add(travelling(up,material,1.2));head.add(travelling(out,material,.6));
    const soilMaterial=lightMaterial(),soil=soilThreads(p,seed,soilMaterial);g.add(soil.lines,soil.light,...soil.young);
    life={ring,material,soilMaterial,soil};
@@ -30838,11 +31120,42 @@ totalEmissiveRadiance=v47c*v47e+vec3(1.,.54,.17)*v47b*.5;}
    document.body.append(toast);}
   toast.textContent=uiText(no,en);toast.style.opacity='1';clearTimeout(say.t);say.t=setTimeout(()=>{toast.style.opacity='0';},5200);
  }
- P.plant=quiet=>{quiet=quiet===true;
+ // 29 Dec: when someone plants, a quiet row of the five forms, each drawn in a
+ // few threads with its name; a tap, a click or the keys 1-5 plant that form, and the planter's mark still gives its colour and its details, so
+ // no two flowers are alike. Esc, a tap elsewhere or half a minute closes the row without planting. ?flowerchoice=0 = the mark chooses the form.
+ const CHOOSE=!/[?&]flowerchoice=0\b/.test(location.search+'&'+(()=>{try{return parent.location.search;}catch{return '';}})());
+ const FORM_NAMES=[['Stjerne','Star'],['Beger','Cup'],['Klokke','Bell'],['Prestekrage','Daisy'],['Lilje','Lily']];
+ const formIcon=k=>{const P=[],ln=(x1,y1,x2,y2)=>P.push(`M${x1.toFixed(1)} ${y1.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}`),cv=(d)=>P.push(d);
+  if(k===2){cv('M24 46C24 30 25 18 33 14');for(let i=0;i<5;i++){const a=-.9+i*.45;cv(`M33 14Q${(33+Math.sin(a)*9).toFixed(1)} ${(16+3).toFixed(1)} ${(33+Math.sin(a)*7).toFixed(1)} ${(27+Math.cos(a)*2).toFixed(1)}`);}}
+  else{cv('M24 46L24 20');const n=[6,5,0,12,5][k];
+   if(k===1){for(let i=0;i<5;i++){const x=24+(i-2)*3.2;cv(`M24 20Q${(x+(i-2)*1.5).toFixed(1)} 16 ${(x+(i-2)*1.2).toFixed(1)} 8`);}}
+   else for(let i=0;i<n;i++){const a=i/n*6.283,L=k===3?10:k===4?12:9,ex=24+Math.cos(a)*L,ey=20+Math.sin(a)*L*.45;if(k===4)cv(`M24 20Q${(24+Math.cos(a)*L*.8).toFixed(1)} ${(20+Math.sin(a)*L*.45-6).toFixed(1)} ${ex.toFixed(1)} ${(ey+2).toFixed(1)}`);else ln(24,20,ex,ey);}}
+  cv('M24 36Q18 33 15 35');
+  return `<svg viewBox="0 0 48 48" style="width:clamp(40px,3.8vw,58px);height:clamp(40px,3.8vw,58px)" aria-hidden="true"><path d="${P.join('')}" fill="none" stroke="#eadcb8" stroke-width="1.1" stroke-linecap="round" opacity=".9"/></svg>`;};
+ let choice=null;
+ function closeChoice(){if(!choice)return;const c=choice;choice=null;c.el.style.opacity='0';clearTimeout(c.timer);removeEventListener('keydown',c.keys,true);removeEventListener('pointerdown',c.away,true);setTimeout(()=>c.el.remove(),700);}
+ function openChoice(then){
+  if(choice)return;const el=document.createElement('div');el.id='hagen-flower-choice';el.setAttribute('role','dialog');el.setAttribute('aria-label',uiText('Velg blomsten din','Choose your flower'));
+  el.style.cssText='position:fixed;left:50%;top:11%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;opacity:0;transition:opacity .8s ease;z-index:2147482991;font:italic 500 clamp(15px,1.3vw,19px)/1.3 HagenReading,serif;color:#efe7d3;text-shadow:0 0 2px #000,0 1px 10px #000,0 0 22px #000;max-width:94vw';
+  const title=document.createElement('p');title.style.cssText='margin:0 0 2px;font-size:1.15em';title.textContent=uiText('Velg blomsten din','Choose your flower');el.append(title);
+  const row=document.createElement('div');row.style.cssText='display:flex;gap:clamp(2px,1vw,12px);flex-wrap:nowrap';el.append(row);
+  FORM_NAMES.forEach(([no,en],k)=>{const b=document.createElement('button');b.type='button';b.dataset.form=String(k);b.innerHTML=formIcon(k)+'<span>'+uiText(no,en)+'</span>';
+   b.style.cssText='display:flex;flex-direction:column;align-items:center;gap:2px;min-width:clamp(56px,13vw,84px);padding:6px 4px;background:none;border:0;border-radius:10px;color:inherit;font:inherit;cursor:pointer;opacity:.86;transition:opacity .3s,background .3s';
+   b.onpointerenter=b.onfocus=()=>{b.style.opacity='1';b.style.background='rgba(240,228,200,.07)';};b.onpointerleave=b.onblur=()=>{b.style.opacity='.86';b.style.background='none';};
+   b.onclick=e=>{e.preventDefault();e.stopPropagation();closeChoice();then(k);};row.append(b);});
+  const keys=e=>{if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();closeChoice();return;}const k='12345'.indexOf(e.key);if(k>=0){e.preventDefault();e.stopImmediatePropagation();closeChoice();then(k);}};
+  const away=e=>{if(!el.contains(e.target))closeChoice();};
+  document.body.append(el);requestAnimationFrame(()=>{el.style.opacity='1';});addEventListener('keydown',keys,true);setTimeout(()=>addEventListener('pointerdown',away,true),50);
+  choice={el,keys,away,timer:setTimeout(closeChoice,30000)};
+ }
+ P.choose=openChoice;
+ P.plant=(quiet,form)=>{quiet=quiet===true;
   const g=H.garden;if(!g?.player||H.journey?.phase!=='surface'||H.journey?.transit)return say('Frø kan bare gå i jorden her oppe.','Seeds can only go into the soil up here.'),false;
+  if(ONE&&P.list.length){if(!quiet)say('Blomsten din vokser allerede i hagen. Den vokser videre der du plantet den.','Your flower already grows in the garden. It keeps growing where you planted it.');return false;}
   const p0=g.player,ahead=2.6,x=p0.x-Math.sin(p0.yaw)*ahead,z=p0.z-Math.cos(p0.yaw)*ahead;
   if(P.list.some(p=>Math.hypot(p.x-x,p.z-z)<.45))return say('Her vokser det allerede noe.','Something already grows here.'),false;
-  const rec={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),x:+x.toFixed(2),z:+z.toFixed(2),t:Date.now(),seed:Math.floor(Math.random()*1e6),...placeFrom()};
+  if(CHOOSE&&KINDS&&!quiet&&!Number.isFinite(form)){openChoice(k=>P.plant(false,k));return true;}
+  const rec={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),x:+x.toFixed(2),z:+z.toFixed(2),t:Date.now(),seed:Math.floor(Math.random()*1e6),...(KINDS?{kind:mark()}:{}),...(Number.isFinite(form)?{form}:{}),...placeFrom()};
   P.list.push(rec);if(P.list.length>MAX){const old=P.list.shift(),o=P.meshes.get(old.id);if(o){release(o);P.meshes.delete(old.id);}}
   save(P.list);P.planted++;
   let y=0;try{y=gardenWorldHeight(x,z);}catch{}
@@ -30860,8 +31173,10 @@ totalEmissiveRadiance=v47c*v47e+vec3(1.,.54,.17)*v47b*.5;}
  // "Grow": the nearest flower in front of the visitor grows; where there is none, one comes up there first.
  P.grow=()=>{
   const g=H.garden;if(!g?.player||H.journey?.phase!=='surface'||H.journey?.transit||H.gardenPause?.paused||H.entryCovered)return false;
-  const p0=g.player,fx=-Math.sin(p0.yaw),fz=-Math.cos(p0.yaw),ahead=()=>P.list.map(p=>({p,d:Math.hypot(p.x-p0.x,p.z-p0.z),f:(p.x-p0.x)*fx+(p.z-p0.z)*fz})).filter(v=>v.d<4.5&&v.f>v.d*.6).sort((a,b)=>a.d-b.d)[0]?.p;
-  let rec=ahead();if(!rec){if(!P.plant(true))return false;rec=P.list[P.list.length-1];}
+  const p0=g.player,fx=-Math.sin(p0.yaw),fz=-Math.cos(p0.yaw),ahead=()=>shown().map(p=>({p,d:Math.hypot(p.x-p0.x,p.z-p0.z),f:(p.x-p0.x)*fx+(p.z-p0.z)*fz})).filter(v=>v.d<4.5&&v.f>v.d*.6).sort((a,b)=>a.d-b.d)[0]?.p;
+  let rec=ahead();if(!rec&&ONE&&P.list.length){rec=P.list[P.list.length-1];rec.grown=Math.min(6,(+rec.grown||0)+1);save(P.list);P.grows=(P.grows||0)+1;const o=P.meshes.get(rec.id);if(o)o.fedAt=performance.now();say('Blomsten din vokser der du plantet den.','Your flower grows where you planted it.');return true;}
+  if(!rec&&CHOOSE&&KINDS)return P.plant(false);   // no flower yet: the row of forms opens first
+  if(!rec){if(!P.plant(true))return false;rec=P.list[P.list.length-1];}
   rec.grown=Math.min(6,(+rec.grown||0)+1);save(P.list);P.grows=(P.grows||0)+1;
   const o=mesh(rec);o.fedAt=performance.now();let y=0;try{y=gardenWorldHeight(rec.x,rec.z);}catch{}
   const top=o.height*Math.min(1,.3+.1*rec.grown),few=H.session?.reduced;
@@ -30878,7 +31193,8 @@ totalEmissiveRadiance=v47c*v47e+vec3(1.,.54,.17)*v47b*.5;}
   natural?.(g,...args);
   if(!g?.scene||!g.player)return;
   const show=H.journey?.phase==='surface'||!!H.journey?.transit;const now=performance.now();frame++;
-  for(const p of P.list){
+  const list=shown();if(ONE&&P.meshes.size>list.length)for(const [id,o] of P.meshes)if(!list.some(p=>p.id===id)){release(o);P.meshes.delete(id);}
+  for(const p of list){
    const d=Math.hypot(p.x-g.player.x,p.z-g.player.z),near=show&&d<SEE;
    let o=P.meshes.get(p.id);
    if(!near){if(o){release(o);P.meshes.delete(p.id);}continue;}
@@ -31630,13 +31946,17 @@ H.textStage={log:[],
  };
  const unread=it=>litStat(it.id,it.line)[0]===0||H.experience.reading?.[it.id]!==undefined&&!H.experience.completed?.[it.id];
  // where a poem goes on: its first unread verse, or from the beginning once it has been away long enough
- const nextVerse=(p,visit)=>{const k=p.items.findIndex(unread);if(k>=0)return k;return p.items.every(it=>visit-litStat(it.id,it.line)[1]>=LIT.config.recurrenceVisits)?0:-1;};
+ // 28 Dec: a read poem could return after three visits, in almost random order, so someone who comes often met the same
+ // poems again soon. Now a read poem returns only in a later visit and only after every other poem of its place: the one read longest ago comes first.
+ // ?poemcycle=0 = as before
+ const CYCLE=!/[?&]poemcycle=0\b/.test(q),lastRead=p=>Math.max(0,...p.items.map(it=>litStat(it.id,it.line)[1]||0));
+ const nextVerse=(p,visit)=>{const k=p.items.findIndex(unread);if(k>=0)return k;if(CYCLE)return lastRead(p)<visit?0:-1;return p.items.every(it=>visit-litStat(it.id,it.line)[1]>=LIT.config.recurrenceVisits)?0:-1;};
  P.choose=(place,strict)=>{
   const visit=LIT.touch(),sky=P.weather(),root=ROOT_ENCOUNTERS.some(r=>r.id===place),list=[];
   for(const p of P.poems){
    if(p.place!==place&&!(root&&!strict&&p.place==='roots')||p.when&&!sky.has(p.when))continue;
    const at=nextVerse(p,visit);if(at<0)continue;const weather=!!p.when&&!['winter','december'].includes(p.when),fresh=p.items.some(unread);
-   list.push({p,at,weather,sc:(fresh?10:0)+(at>0?1.5:0)+(weather&&!P.lastWeather?1:0)+(root&&p.place===place?.6:0)+(p.id==='two-lights-inside-the-root'&&at===0?5:0)+(p.id==='belonging-growing-past'&&fresh?3:0)-(P.log.length&&P.log[P.log.length-1].id===p.id?7:0)+litRand('v|'+visit+'|'+litState().seq+'|'+p.id)});
+   list.push({p,at,weather,sc:(fresh?10:0)+(CYCLE&&!fresh?Math.min(40,visit-lastRead(p))*2:0)+(at>0?1.5:0)+(weather&&!P.lastWeather?1:0)+(root&&p.place===place?.6:0)+(p.id==='two-lights-inside-the-root'&&at===0?5:0)+(p.id==='belonging-growing-past'&&fresh?3:0)-(P.log.length&&P.log[P.log.length-1].id===p.id?7:0)+litRand('v|'+visit+'|'+litState().seq+'|'+p.id)});
   }
   return list.sort((a,b)=>b.sc-a.sc)[0]||null;
  };
@@ -31724,8 +32044,12 @@ H.textStage={log:[],
     tone=vec4(mix(way>0.?fire:water,vec3(1.,.95,.86),.3)*smoothstep(0.,.15,s)*smoothstep(1.,.85,s)*meet,1.);vec4 mv=modelViewMatrix*vec4(p,1.);gl_PointSize=clamp((.014+.012*seed.z)*scale/max(.1,-mv.z),1.,9.);gl_Position=projectionMatrix*mv;}`,
    fragmentShader:`varying vec4 tone;void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;gl_FragColor=tone*(1.-d*d);}`})}};
  }
- function warmRoots(g){
+ function warmRoots(g,portal){
   const P=L.parts??=rootParts(),d=new T.Group(),box=new T.BoxGeometry(.01,.01,.01);for(const S of P.sides)d.add(new T.Mesh(box,S.shell),new T.Points(S.geo,S.motes),new T.Points(P.point,S.halo));d.add(new T.Points(P.crossing.geo,P.crossing.mat));
+  // 28 Dec: in the room their particles are first rounded and given the room's colouring; prepared without these, they were prepared a second
+  // time on the way down, inside the stops measured at 7-8 m from the Alongside root in cinematic mode (6 fewer shaders there now). Given here
+  // first, in the same order, they are ready. Nothing looks different. ?twowarm=old = as before.
+  if(!/[?&]twowarm=old\b/.test(q))d.traverse(o=>{if(o.isPoints){H.guardPoints?.(o);H.pearlNetworkPatch?.(o.material,portal);}});
   d.traverse(o=>{o.frustumCulled=false;});d.position.y=-500;g.scene.add(d);const r=g.renderer,old=r.getRenderTarget(),done=()=>{g.scene.remove(d);box.dispose();};let task=null;
   try{r.setRenderTarget(g.cinema?.bloom?.scene||old);task=r.compileAsync(d,g.camera,g.scene);}catch{}finally{r.setRenderTarget(old);}
   if(task)Promise.race([task,new Promise(k=>setTimeout(k,8000))]).then(done,done);else done();
@@ -31779,7 +32103,7 @@ H.textStage={log:[],
  function pearls(g,step,close,pair,reduced){
   const pl=g.player;if(!pl||!g.chunks)return;S.M??=pearlMaterials();let best=1e9;
   for(const ch of g.chunks.values())for(const p of ch.portals||[]){if(p.group!==0||p.fifth||p.blue||ch.index!==0||!p.body)continue;
-   if(!S.bodies.has(p.body)){S.bodies.add(p.body);const grp=pearlLights(S.M);p.body.add(grp);if(!S.prepared){S.prepared=true;prepare(g,grp,false);warmRoots(g);}}
+   if(!S.bodies.has(p.body)){S.bodies.add(p.body);const grp=pearlLights(S.M);p.body.add(grp);if(!S.prepared){S.prepared=true;prepare(g,grp,false);warmRoots(g,p);}}
    p.body.getWorldPosition(S.v);const d=Math.hypot(S.v.x-pl.x,S.v.z-pl.z);if(d<best)best=d;}
   L.near=best;
   // apart and wandering a little; in their poem nearer line by line; at the end side by side in the middle
@@ -31930,13 +32254,24 @@ H.textStage={log:[],
  function buildRoots(g){
   const ch=g.chunks?.get(0),p=(ch?.portals||[]).find(q=>q.blue);if(!p)return;
   const top=(x,z)=>gardenWorldHeight(x,z),ox=p.x,oz=p.z+(ch.offset||0),out=Math.sign(ox-gardenWorldPath(oz))||-1,op=[],os=[],od=[];
-  for(let s=0;s<170;s++){const a=hash(s+500)*TAU,r1=1.62+.55*hash(s+501),r2=r1+.18+.4*hash(s+502),a2=a+(hash(s+503)-.5)*.5;
-   op.push(ox+Math.cos(a)*r1,top(ox+Math.cos(a)*r1,oz+Math.sin(a)*r1)+.03,oz+Math.sin(a)*r1,ox+Math.cos(a2)*r2,top(ox+Math.cos(a2)*r2,oz+Math.sin(a2)*r2)+.03,oz+Math.sin(a2)*r2);os.push(0,0);od.push(hash(s+504),hash(s+504));}
+  const mx=p.mush?p.mush.x:ox+out*2.5,mz=p.mush?p.mush.z+(ch.offset||0):oz-.8;
+  // 27 Dec: the blue mushroom stands in the middle: its threads grow out from its foot and the dotted circle goes round it. The way down stays
+  // where it is, on the circle's edge: the circle opens there and the threads stop at its rim. ?bluecentre=hole = threads and circle round the hole
+  const ON_MUSH=!/[?&]bluecentre=hole\b/.test(q),cx=ON_MUSH?mx:ox,cz=ON_MUSH?mz:oz,inHole=(x,z)=>ON_MUSH&&Math.hypot(x-ox,z-oz)<1.55;
+  // 27 Dec: the blue threads round the opening were 170 short straight strokes and read as sticks. They now grow out from the edge of the hole as
+  // hyphae: each wanders outwards, forks and thins, and all stay inside the dotted circle. ?bluethreads=old = as before
+  if(/[?&]bluethreads=old\b/.test(q)){for(let s=0;s<170;s++){const a=hash(s+500)*TAU,r1=1.62+.55*hash(s+501),r2=r1+.18+.4*hash(s+502),a2=a+(hash(s+503)-.5)*.5;    op.push(ox+Math.cos(a)*r1,top(ox+Math.cos(a)*r1,oz+Math.sin(a)*r1)+.03,oz+Math.sin(a)*r1,ox+Math.cos(a2)*r2,top(ox+Math.cos(a2)*r2,oz+Math.sin(a2)*r2)+.03,oz+Math.sin(a2)*r2);os.push(0,0);od.push(hash(s+504),hash(s+504));}}
+  else{const seg=(x1,z1,x2,z2,sd)=>{op.push(x1,top(x1,z1)+.03,z1,x2,top(x2,z2)+.03,z2);os.push(0,0);od.push(sd,sd);};
+   const grow=(x,z,ang,len,depth,n)=>{const steps=Math.max(3,Math.round(len/.09)),sd=hash(n);for(let k=0;k<steps;k++){ang+=(hash(n+k*3.1)-.5)*.55;const nx=x+Math.cos(ang)*len/steps,nz=z+Math.sin(ang)*len/steps;
+     if(Math.hypot(nx-cx,nz-cz)>(ON_MUSH?2.6:2.8)||inHole(nx,nz))return;seg(x,z,nx,nz,sd);x=nx;z=nz;if(depth<2&&k>0&&hash(n+k*7.7)<.3)grow(x,z,ang+(hash(n+k)<.5?-1:1)*(.45+.4*hash(n+k*2.3)),len*(.35+.25*hash(n+k*5.9)),depth+1,n*1.37+k*17);}};
+   const NS=ON_MUSH?40:34;for(let s=0;s<NS;s++){const a=s/NS*TAU+(hash(s+500)-.5)*.16,r0=(ON_MUSH?.42:1.5)+.08*hash(s+501);grow(cx+Math.cos(a)*r0,cz+Math.sin(a)*r0,a+(hash(s+502)-.5)*.6,(ON_MUSH?1.1:.7)+.8*hash(s+503),0,s*13+500);}}
   const og=new T.BufferGeometry();og.setAttribute('position',new T.Float32BufferAttribute(op,3));og.setAttribute('sway',new T.Float32BufferAttribute(os,1));og.setAttribute('seed',new T.Float32BufferAttribute(od,1));
   const opening=new T.Group();opening.name='The way down into the blue mycelium';const ring=new T.LineSegments(og,lineMat);ring.frustumCulled=false;opening.add(ring);
-  const rp=[],ra=[],rs=[];for(let s=0;s<110;s++){const a=s/110*TAU,rr=1.78+.06*Math.sin(s*1.7);rp.push(ox+Math.cos(a)*rr,top(ox+Math.cos(a)*rr,oz+Math.sin(a)*rr)+.05,oz+Math.sin(a)*rr);ra.push(s/110);rs.push(.4);}
+  // 27 Dec: the dotted circle goes round the blue threads (which reach out to about 2.75 m) instead of running through them; ?bluering=old = as before
+  const RING_OLD=/[?&]bluering=old\b/.test(q),RN=RING_OLD?110:ON_MUSH?172:182,RR=RING_OLD?1.78:ON_MUSH?2.75:2.95,rcx=RING_OLD?ox:cx,rcz=RING_OLD?oz:cz;
+  const rp=[],ra=[],rs=[];for(let s=0;s<RN;s++){const a=s/RN*TAU,rr=RR+.06*Math.sin(s*1.7),dx=rcx+Math.cos(a)*rr,dz=rcz+Math.sin(a)*rr;if(!RING_OLD&&ON_MUSH&&Math.hypot(dx-ox,dz-oz)<1.8)continue;rp.push(dx,top(dx,dz)+.05,dz);ra.push(s/RN);rs.push(.4);}
   const rg=new T.BufferGeometry();rg.setAttribute('position',new T.Float32BufferAttribute(rp,3));rg.setAttribute('along',new T.Float32BufferAttribute(ra,1));rg.setAttribute('seed',new T.Float32BufferAttribute(rs,1));const rim=new T.Points(rg,beadMat);rim.frustumCulled=false;opening.add(rim);
-  const mx=p.mush?p.mush.x:ox+out*2.5,mz=p.mush?p.mush.z+(ch.offset||0):oz-.8;opening.add(mushroom(mx,top(mx,mz)+.1,mz));g.scene.add(opening);B.opening={x:ox,z:oz,group:opening,mushroom:{x:mx,z:mz}};B.roots=true;B.built=true;
+  opening.add(mushroom(mx,top(mx,mz)+.1,mz));g.scene.add(opening);B.opening={x:ox,z:oz,group:opening,mushroom:{x:mx,z:mz}};B.roots=true;B.built=true;
  }
  function build(g){
   if(roots)return buildRoots(g);
