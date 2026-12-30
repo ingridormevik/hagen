@@ -25514,7 +25514,7 @@ gl_PointSize=clamp((1.1+level*.9+pulse*1.6)*30./max(1.,d),1.,6.);gl_Position=pro
    const now=Date.now();let latestDepth=0,latestDepthTime=-Infinity;
    // Traces of the last 30 hours, in proportion to the snow water that actually fell (not a fixed
    // amount for any cold rain): 5 mm of snow water would be a full cover, fading with time.
-   try{const h=json.hourly;let water=0;for(let i=0;i<h.time.length;i++){const time=Date.parse(h.time[i]+'Z'),ago=(now-time)/3600000;if(!Number.isFinite(ago)||ago<0||ago>30)continue;
+   S.coldest=Infinity;try{const h=json.hourly;let water=0;for(let i=0;i<h.time.length;i++){const time=Date.parse(h.time[i]+'Z'),ago=(now-time)/3600000;if(!Number.isFinite(ago)||ago<0||ago>30)continue;if(Number.isFinite(h.temperature_2m[i]))S.coldest=Math.min(S.coldest,h.temperature_2m[i]);
     const depth=h.snow_depth?.[i];if(Number.isFinite(depth)&&time>latestDepthTime){latestDepth=depth;latestDepthTime=time;}if(Number.isFinite(depth)&&ago>=5.5&&ago<=6.5)S.depthBefore=depth;
     const p=h.precipitation[i]||0,sh=Math.max(snowShare(h.temperature_2m[i]),(h.snowfall[i]||0)>0?.6:0);
     water+=p*sh*(1-ago/30)*(1-Math.min(.9,Math.max(0,h.temperature_2m[i]??0)*.3));}
@@ -25524,6 +25524,10 @@ gl_PointSize=clamp((1.1+level*.9+pulse*1.6)*30./max(1.,d),1.,6.);gl_Position=pro
     let pack=0;for(let i=0;i<h.time.length;i++){const ago=(now-Date.parse(h.time[i]+'Z'))/3600000;if(ago<0||ago>30)continue;const tC=h.temperature_2m[i]??0,sf=h.snowfall[i]||0,rain=Math.max(0,(h.precipitation[i]||0)-sf*.7);
      pack=Math.max(0,pack+sf-Math.max(0,tC)*.125-(tC>0?rain*.06:0));}S.recentSnow=pack;}catch{S.trace=0;S.recentSnow=0;}
    S.temp=d.temperature_2m;S.depth=Math.max(0,Number.isFinite(d.snow_depth)?d.snow_depth:latestDepth);
+   /* 30 Dec: Open-Meteo's snow depth for Bergen is the depth of its whole grid cell, mountains included: it showed 8 cm, and rising, in
+   30 hours of rain at +2 to +4.6 °C with no snowfall, and the garden lay white. Snow depth now counts as lying snow only if some hour of
+   the last 30 was cold enough for snow (1.5 °C or below) or the garden's own snowpack still holds snow. ?snowdepthcheck=0 = as before. */
+   if(!/[?&]snowdepthcheck=0\b/.test(search)&&Number.isFinite(S.coldest)&&S.coldest>1.5&&(S.recentSnow||0)<.05){S.depthModel=S.depth;S.depth=0;S.depthBefore=0;}
    const precip=Math.max(H.weather?.raw?.rainRate||0,d.precipitation||0);S.precip=precip;
    S.share=Math.max(snowShare(S.temp),(d.snowfall||0)>0?.6:0);S.snowingNow=(d.snowfall||0)>0||precip>0&&S.temp<=.5;S.rainOnly=precip>0&&!S.snowingNow;
    // Snow water per hour: the snow share of what is falling now, or the reported snowfall (cm, ~1:7).
